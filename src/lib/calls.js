@@ -52,6 +52,8 @@ export function connectCalls() {
     clearInterval(pingTimer);
     pingTimer = setInterval(() => ws?.readyState === 1 && ws.send('{"type":"ping"}'), 25000);
     while (outbox.length && ws.readyState === 1) ws.send(outbox.shift());
+    sendVis();
+    sendWatch();
   };
   ws.onmessage = (e) => {
     let m;
@@ -60,6 +62,8 @@ export function connectCalls() {
   };
   ws.onclose = () => {
     online = false;
+    // without a live connection we can't vouch for anyone being online
+    if (Object.values(presence.online).some(Boolean)) { presence.online = {}; emitPresence(); }
     clearInterval(pingTimer);
     if (wantOpen) retry();
   };
@@ -77,8 +81,47 @@ export function disconnectCalls() {
 }
 if (typeof window !== "undefined") {
   window.addEventListener("online", () => wantOpen && connectCalls());
-  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && wantOpen && connectCalls());
+  document.addEventListener("visibilitychange", () => {
+    sendVis();
+    if (document.visibilityState === "visible" && wantOpen) connectCalls();
+  });
+  window.addEventListener("pagehide", () => { if (ws?.readyState === 1) ws.send('{"type":"vis","v":false}'); });
 }
+// ---------------- Presence ("Active now") ----------------
+// Live from the signaling socket: someone is active only while the app is open on their screen.
+const presence = { online: {}, last: {} };
+const presenceSubs = new Set();
+const watched = new Map(); // userId -> number of components showing them
+let watchTimer = null;
+const emitPresence = () => presenceSubs.forEach((f) => f());
+function sendVis() {
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ type: "vis", v: document.visibilityState === "visible" }));
+}
+function sendWatch() {
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ type: "watch", ids: [...watched.keys()] }));
+}
+function scheduleWatch() {
+  clearTimeout(watchTimer);
+  watchTimer = setTimeout(sendWatch, 150);
+}
+export function usePresence(id) {
+  const [, force] = useState(0);
+  useEffect(() => {
+    if (!id) return;
+    watched.set(id, (watched.get(id) || 0) + 1);
+    scheduleWatch();
+    const f = () => force((x) => x + 1);
+    presenceSubs.add(f);
+    return () => {
+      presenceSubs.delete(f);
+      const n = (watched.get(id) || 1) - 1;
+      if (n <= 0) watched.delete(id); else watched.set(id, n);
+      scheduleWatch();
+    };
+  }, [id]);
+  return { online: !!(id && presence.online[id]), last: (id && presence.last[id]) || null };
+}
+
 function send(msg) {
   const s = JSON.stringify(msg);
   if (ws?.readyState === 1) ws.send(s);
@@ -343,6 +386,12 @@ function finish(reason, log) {
 // ---------------- Incoming signaling ----------------
 function onSignal(m) {
   switch (m.type) {
+    case "presence":
+      if (m.full) presence.online = {};
+      Object.assign(presence.online, m.online || {});
+      for (const [k, v] of Object.entries(m.last || {})) if (v) presence.last[k] = v;
+      emitPresence();
+      return;
     case "hello":
       // reconnected mid-call → re-attach this socket to the call
       if (state.callId && ["active", "connecting", "outgoing"].includes(state.status)) send({ type: "rejoin", callId: state.callId });

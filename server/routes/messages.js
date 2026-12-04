@@ -82,7 +82,7 @@ async function hydrateConversations(env, me, convs) {
       is_group: !!c.is_group,
       name: c.is_group ? c.name || others.map((o) => o.username).slice(0, 3).join(", ") : others[0]?.username || me.username,
       avatar_url: mediaUrl(c.avatar_key),
-      members: mem.map((m) => ({ ...publicUser(m), role: m.role, active_recently: now() - (m.last_active || 0) < 5 * 60000 })),
+      members: mem.map((m) => ({ ...publicUser(m), role: m.role })),
       others: others.map(publicUser),
       my_role: mem.find((m) => m.id === me.id)?.role || "member",
       muted: !!c.muted,

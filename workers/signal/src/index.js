@@ -26,6 +26,7 @@ export class CallHub {
     this.ctx.acceptWebSocket(server, [uid]);
     server.serializeAttachment({ uid, sid, info });
     server.send(JSON.stringify({ type: "hello", sid, calls: await this.activeCallsFor(uid) }));
+    this.notifyPresence(uid);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -63,6 +64,33 @@ export class CallHub {
     return u ? { id: u.id, username: u.username, full_name: u.full_name, verified: !!u.verified, avatar_url: u.avatar_key ? (/^https?:/.test(u.avatar_key) ? u.avatar_key : `/api/media/${u.avatar_key}`) : null } : null;
   }
 
+  // ---------- presence ----------
+  // "Active now" = at least one open socket whose app is on screen (not a background tab).
+  isActive(uid, except = null) {
+    return this.socketsOf(uid).some((s) => s !== except && s.readyState === 1 && this.meta(s).vis !== false);
+  }
+  notifyPresence(uid, except = null) {
+    const active = this.isActive(uid, except);
+    const msg = { type: "presence", online: { [uid]: active }, last: active ? {} : { [uid]: Date.now() } };
+    for (const s of this.ctx.getWebSockets()) {
+      if (s === except || s.readyState !== 1) continue;
+      if ((this.meta(s).watch || []).includes(uid)) this.send(s, msg);
+    }
+    return active;
+  }
+  // Only people you share a chat with can see your status
+  async allowedPeers(uid, ids) {
+    if (!this.env.DB || !ids.length) return [];
+    const q = ids.map(() => "?").join(",");
+    const r = await this.env.DB.prepare(
+      `SELECT DISTINCT b.user_id AS id, u.last_active AS last FROM conversation_members a
+       JOIN conversation_members b ON b.conversation_id = a.conversation_id
+       JOIN users u ON u.id = b.user_id
+       WHERE a.user_id = ? AND b.user_id IN (${q}) AND b.user_id != ?`
+    ).bind(uid, ...ids, uid).all().catch(() => ({ results: [] }));
+    return r.results || [];
+  }
+
   // ---------- messages ----------
   async webSocketMessage(ws, raw) {
     let m;
@@ -70,6 +98,22 @@ export class CallHub {
     const me = this.meta(ws);
     const reply = (x) => this.send(ws, x);
     switch (m.type) {
+      case "vis": {
+        const before = this.isActive(me.uid);
+        ws.serializeAttachment({ ...me, vis: !!m.v });
+        const after = this.notifyPresence(me.uid);
+        if (before && !after) this.touch(me.uid);
+        return;
+      }
+      case "watch": {
+        const ids = [...new Set((Array.isArray(m.ids) ? m.ids : []).map(String))].slice(0, 50);
+        const ok = await this.allowedPeers(me.uid, ids);
+        const latest = this.meta(ws); // re-read: attachment may have changed while awaiting
+        ws.serializeAttachment({ ...latest, watch: ok.map((x) => x.id) });
+        const online = {}, last = {};
+        for (const x of ok) { online[x.id] = this.isActive(x.id); last[x.id] = x.last || null; }
+        return reply({ type: "presence", online, last, full: true });
+      }
       case "invite": {
         const to = String(m.to || "");
         const callId = String(m.callId || "").slice(0, 64);
@@ -158,6 +202,8 @@ export class CallHub {
     // A dropped socket during *ringing* by the caller cancels the call. Active calls survive:
     // media is peer-to-peer and the app reconnects + "rejoin"s automatically.
     const me = this.meta(ws);
+    if (me.uid && !this.notifyPresence(me.uid, ws)) this.touch(me.uid);
+    try { ws.close(1000, "bye"); } catch {}
     const id = await this.ctx.storage.get(`busy:${me.uid}`);
     if (!id) return;
     const c = await this.getCall(id);
@@ -165,6 +211,10 @@ export class CallHub {
       this.sendUser(c.to, { type: "ended", callId: c.id, reason: "cancelled" });
       await this.dropCall(c);
     }
+  }
+  touch(uid) {
+    // remember when they were last here, for "Active 5m ago"
+    this.env.DB?.prepare("UPDATE users SET last_active = ? WHERE id = ?").bind(Date.now(), uid).run().catch(() => {});
   }
   async webSocketError(ws) { return this.webSocketClose(ws); }
 }

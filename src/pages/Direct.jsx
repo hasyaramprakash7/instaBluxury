@@ -5,11 +5,20 @@ import { timeAgo, dayLabel, RichText } from "../lib/format";
 import { processImage } from "../lib/media";
 import { Avatar, Modal, Spinner, Name, Switch } from "../components/ui";
 import * as I from "../components/Icons";
-import { startCall } from "../lib/calls";
+import { startCall, usePresence } from "../lib/calls";
+
+// Live status: "Active now" only while they have the app open on screen
+function ActiveText({ user, fallback }) {
+  const p = usePresence(user?.id);
+  if (p.online) return <span className="active-now">Active now</span>;
+  if (p.last && Date.now() - p.last < 24 * 3600e3) return `Active ${timeAgo(p.last)} ago`;
+  return fallback;
+}
 
 const REACTS = ["❤️", "😂", "😮", "😢", "😡", "👍"];
 
 function ConvAvatar({ c, size = 56 }) {
+  const online = usePresence(c.is_group ? null : c.others[0]?.id).online;
   if (c.is_group && !c.avatar_url) {
     return (
       <div style={{ position: "relative", width: size, height: size, flex: "none" }}>
@@ -19,7 +28,6 @@ function ConvAvatar({ c, size = 56 }) {
     );
   }
   const other = c.is_group ? { avatar_url: c.avatar_url, username: c.name } : c.others[0];
-  const online = !c.is_group && c.members.find((m) => m.id === c.others[0]?.id)?.active_recently;
   return <Avatar user={other} size={size} online={online} />;
 }
 
@@ -305,7 +313,7 @@ function ChatView({ id, onBack, onRead }) {
         <div className="grow" style={{ cursor: "pointer" }} onClick={() => (c.is_group ? setDetails(true) : go(`/${other.username}`))}>
           <div className="bold ellipsis">{c.is_group ? c.name || "Group" : other?.full_name || other?.username}</div>
           <div className="muted small">
-            {c.is_group ? `${c.members.length} members` : c.members.find((m) => m.id === other?.id)?.active_recently ? "Active now" : other?.username}
+            {c.is_group ? `${c.members.length} members` : <ActiveText user={other} fallback={other?.username} />}
           </div>
         </div>
         {!c.is_group && other && (
@@ -400,7 +408,7 @@ export default function Direct({ threadId, newTo }) {
               <div className="grow">
                 <div className="nm ellipsis">{c.is_group ? c.name || "Group" : c.others[0]?.full_name || c.others[0]?.username}</div>
                 <div className="lm ellipsis">
-                  {c.last_message ? `${c.last_message.mine ? "You: " : ""}${c.last_message.text} · ${timeAgo(c.last_message.created)}` : c.members.find((m) => m.id === c.others[0]?.id)?.active_recently ? "Active now" : "Start chatting"}
+                  {c.last_message ? `${c.last_message.mine ? "You: " : ""}${c.last_message.text} · ${timeAgo(c.last_message.created)}` : c.is_group ? "Start chatting" : <ActiveText user={c.others[0]} fallback="Start chatting" />}
                 </div>
               </div>
               {c.muted && <span className="muted"><I.VolumeOff size={14} /></span>}
