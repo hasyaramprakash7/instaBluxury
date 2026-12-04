@@ -1,13 +1,14 @@
 {
-  "name": "ins",
+  "name": "bluxury",
   "private": true,
-  "version": "0.0.0",
+  "version": "2.0.0",
   "type": "module",
- "scripts": {
+  "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "local": "npm run build && npx wrangler pages dev dist -c wrangler.toml -c wrangler.do.toml",
-    "deploy": "npx wrangler deploy -c wrangler.do.toml && npm run build && npx wrangler pages deploy dist --project-name=bluxury"
+    "local": "npm run build && npx wrangler pages dev dist --port 8788",
+    "db:migrate": "npx wrangler d1 execute rk-gram-db --remote --file=migrations/0002_bluxury_v2.sql && npx wrangler d1 execute rk-gram-db --remote --file=migrations/0003_bluxury_tables.sql",
+    "deploy": "npm run build && npx wrangler pages deploy dist --project-name=rk-gram --branch=main --commit-dirty=true"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",

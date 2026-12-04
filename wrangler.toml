@@ -1,4 +1,4 @@
-name = "bluxury"
+name = "rk-gram"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-01-01"
 
@@ -20,8 +20,3 @@ index_name = "bluxury-content-embeddings"
 
 [ai]
 binding = "AI"
-
-[[durable_objects.bindings]]
-name = "POST_COORDINATOR"
-class_name = "PostCoordinatorV2"
-script_name = "bluxury-do-v2"
