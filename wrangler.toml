@@ -4,6 +4,7 @@ compatibility_date = "2026-01-01"
 
 [vars]
 R2_PUBLIC_URL = "https://pub-945c958197b34f159564b00248bdf14c.r2.dev"
+STREAM_ACCOUNT_ID = "115ef27a2a096889bcc32ed39e775ae8"
 
 [[r2_buckets]]
 binding = "BUCKET"

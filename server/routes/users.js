@@ -1,3 +1,4 @@
+import { deleteStreamVideos } from "../stream.js";
 import {
   json, fail, uid, now, one, all, run, allIn, mediaUrl, publicUser, hashPassword, verifyPassword,
   emitEvent, notify, learn,
@@ -382,7 +383,8 @@ export function register(add) {
 
   // ---------- Delete account ----------
   add("DELETE", "/api/account", async ({ env, me }) => {
-    const media = await all(env, "SELECT pm.media_key, pm.thumb_key FROM post_media pm JOIN posts p ON p.id = pm.post_id WHERE p.user_id = ?", me.id);
+    const media = await all(env, "SELECT pm.media_key, pm.thumb_key, pm.stream_uid FROM post_media pm JOIN posts p ON p.id = pm.post_id WHERE p.user_id = ?", me.id);
+    await deleteStreamVideos(env, media.map((m) => m.stream_uid));
     const keys = media.flatMap((m) => [m.media_key, m.thumb_key]).filter((k) => k && !/^https?:/.test(k));
     if (me.avatar_key) keys.push(me.avatar_key);
     await Promise.all(keys.map((k) => env.BUCKET.delete(k).catch(() => {})));

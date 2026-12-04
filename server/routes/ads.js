@@ -1,6 +1,7 @@
 import { json, fail, uid, now, one, all, run, mediaUrl, publicUser, notify, emitEvent } from "../util.js";
 import { hydratePosts, closeFinishedAds, CPC } from "../posts.js";
 import { deletePostFully } from "./content.js";
+import { streamStats, backfillStream, syncPendingStreams } from "../stream.js";
 
 const OBJECTIVES = ["engagement", "profile_visits", "website", "messages", "reach"];
 const MIN_DAILY = 100; // ₹
@@ -76,6 +77,13 @@ export function register(add) {
   });
 
   // ---------- Admin ----------
+  // Cloudflare Stream (HLS) status + backfill of older R2 videos
+  add("GET", "/api/admin/stream", async ({ env }) => {
+    await syncPendingStreams(env, 10).catch(() => {});
+    return json(await streamStats(env));
+  }, { admin: true });
+  add("POST", "/api/admin/stream/backfill", async ({ env, url }) => json(await backfillStream(env, url.origin)), { admin: true });
+
   add("GET", "/api/admin/stats", async ({ env }) => {
     await closeFinishedAds(env);
     const t = now();

@@ -2,6 +2,7 @@
 // Storage: D1 (relational data), R2 (media with HTTP range streaming), Workers AI + Vectorize (recommendations).
 import { json, HttpError, one, run, now } from "../../server/util.js";
 import { createRouter } from "../../server/router.js";
+import { streamEnabled, syncPendingStreams } from "../../server/stream.js";
 import { register as registerUsers } from "../../server/routes/users.js";
 import { register as registerContent } from "../../server/routes/content.js";
 import { register as registerMessages } from "../../server/routes/messages.js";
@@ -116,6 +117,9 @@ export async function onRequest(context) {
     const me = await currentUser(env, token);
     if (req.method === "GET" && path === "/api/events") return await eventStream(req, env, me);
     if (path === "/api/health") return json({ ok: true, time: now() });
+
+    // Poll Stream encodes in the background on a fraction of reads (no cron needed)
+    if (req.method === "GET" && streamEnabled(env) && Math.random() < 0.3) context.waitUntil(syncPendingStreams(env).catch(() => {}));
 
     const hit = router.match(req.method, path);
     if (!hit) return json({ error: "Not found" }, 404);

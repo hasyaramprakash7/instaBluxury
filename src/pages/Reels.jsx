@@ -3,7 +3,7 @@ import { useApp, usePost, usePostActions } from "../lib/store";
 import { api } from "../lib/api";
 import { compact, RichText } from "../lib/format";
 import { Avatar, Name, FollowButton, Spinner, Modal } from "../components/ui";
-import { useMuted } from "../components/Media";
+import { useMuted, useVideoSource } from "../components/Media";
 import { CommentsPanel } from "../components/PostDetail";
 import * as I from "../components/Icons";
 
@@ -22,6 +22,7 @@ function Reel({ post: initial, active, onVisible }) {
   const watch = useRef(0);
   const lastTap = useRef(0);
   const m = post.media?.[0] || {};
+  useVideoSource(ref, m.type === "video" ? m.url : null, m.type === "video" ? m.hls_url : null);
 
   useEffect(() => {
     const io = new IntersectionObserver(([e]) => e.isIntersecting && e.intersectionRatio > 0.7 && onVisible(), { threshold: [0.7] });
@@ -71,7 +72,7 @@ function Reel({ post: initial, active, onVisible }) {
     <div className="reel-wrap" ref={wrap}>
       <div className="reel">
         {m.type === "video" ? (
-          <video ref={ref} src={m.url} poster={m.thumb_url || undefined} loop playsInline muted={muted} preload={active ? "auto" : "metadata"} onClick={tap}
+          <video ref={ref} poster={m.thumb_url || undefined} loop playsInline muted={muted} preload={active ? "auto" : "metadata"} onClick={tap}
             onTimeUpdate={(e) => setPct(e.currentTarget.currentTime / (e.currentTarget.duration || 1))} />
         ) : (
           <img src={m.url} alt="" onClick={tap} />

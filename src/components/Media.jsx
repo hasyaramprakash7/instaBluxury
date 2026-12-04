@@ -18,11 +18,42 @@ export function useMuted() {
   return [m, setGlobalMuted];
 }
 
+// Adaptive HLS (Cloudflare Stream) with MP4 fallback: native HLS on Safari/iOS,
+// hls.js (lazy-loaded) elsewhere, and the R2 MP4 if HLS is missing or fails.
+export function useVideoSource(ref, src, hls) {
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    let player = null;
+    let dead = false;
+    const mp4 = () => { if (v.getAttribute("src") !== src) { v.src = src; v.load(); } };
+    if (!hls) { mp4(); return; }
+    if (v.canPlayType("application/vnd.apple.mpegurl")) {
+      const fail = () => { v.removeEventListener("error", fail); mp4(); };
+      v.addEventListener("error", fail);
+      v.src = hls;
+      return () => v.removeEventListener("error", fail);
+    }
+    import("hls.js").then(({ default: Hls }) => {
+      if (dead) return;
+      if (!Hls.isSupported()) return mp4();
+      player = new Hls({ capLevelToPlayerSize: true, startLevel: -1, maxBufferLength: 20 });
+      player.on(Hls.Events.ERROR, (_, d) => {
+        if (d.fatal) { player.destroy(); player = null; mp4(); }
+      });
+      player.loadSource(hls);
+      player.attachMedia(v);
+    }).catch(mp4);
+    return () => { dead = true; player?.destroy(); };
+  }, [src, hls]);
+}
+
 // Plays only while ≥60% visible; reports watch time for the ranking signal.
-export function AutoVideo({ src, poster, className, loop = true, onWatch, active = true, onClick, fit, controlsRef, onTime }) {
+export function AutoVideo({ src, hls, poster, className, loop = true, onWatch, active = true, onClick, fit, controlsRef, onTime }) {
   const ref = useRef(null);
   const [muted] = useMuted();
   const watch = useRef({ start: 0, total: 0 });
+  useVideoSource(ref, src, hls);
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
@@ -63,7 +94,6 @@ export function AutoVideo({ src, poster, className, loop = true, onWatch, active
     <video
       ref={ref}
       className={className}
-      src={src}
       poster={poster || undefined}
       muted={muted}
       loop={loop}
@@ -112,7 +142,7 @@ export function MediaCarousel({ post, onDoubleTap, contain, onWatch, aspect }) {
         {media.map((m, i) => (
           <div className="media-slide" key={i} style={contain ? undefined : { aspectRatio: String(ratio) }}>
             {m.type === "video" ? (
-              <AutoVideo src={m.url} poster={m.thumb_url} active={i === idx} onWatch={i === 0 ? onWatch : undefined} />
+              <AutoVideo src={m.url} hls={m.hls_url} poster={m.thumb_url} active={i === idx} onWatch={i === 0 ? onWatch : undefined} />
             ) : (
               <img src={m.url} alt={post.alt_text || `Photo by ${post.user?.username}`} loading="lazy" draggable="false" />
             )}

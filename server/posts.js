@@ -52,6 +52,7 @@ export async function hydratePosts(env, me, rows, opts = {}) {
       media: m.map((x) => ({
         url: mediaUrl(x.media_key),
         type: x.media_type,
+        hls_url: x.stream_status === "ready" && x.stream_hls ? x.stream_hls : null,
         thumb_url: mediaUrl(x.thumb_key),
         width: x.width,
         height: x.height,

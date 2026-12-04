@@ -1,3 +1,4 @@
+import { streamPostVideos, deleteStreamVideos } from "../stream.js";
 import {
   json, fail, uid, now, one, all, run, allIn, mediaUrl, publicUser, emitEvent, notify, learn,
   extractHashtags, extractMentions, topicsFor,
@@ -30,7 +31,8 @@ async function canSee(env, me, p) {
 }
 
 async function deletePostFully(env, p) {
-  const media = await all(env, "SELECT media_key, thumb_key FROM post_media WHERE post_id = ?", p.id);
+  const media = await all(env, "SELECT media_key, thumb_key, stream_uid FROM post_media WHERE post_id = ?", p.id);
+  await deleteStreamVideos(env, media.map((m) => m.stream_uid));
   const keys = [...media.flatMap((m) => [m.media_key, m.thumb_key]), p.media_key, p.thumb_key].filter((k) => k && !/^https?:/.test(k));
   await Promise.all([...new Set(keys)].map((k) => env.BUCKET.delete(k).catch(() => {})));
   const q = (sql) => env.DB.prepare(sql).bind(p.id);
@@ -85,7 +87,7 @@ export function register(add) {
   });
 
   // ---------- Create post / reel / story ----------
-  add("POST", "/api/posts", async ({ env, me, body, ctx }) => {
+  add("POST", "/api/posts", async ({ env, me, body, ctx, url }) => {
     const b = await body();
     const type = ["post", "reel", "story"].includes(b.type) ? b.type : "post";
     const media = (b.media || []).filter((m) => m && typeof m.key === "string" && m.key.startsWith(`media/${me.id}/`)).slice(0, 10);
@@ -143,6 +145,11 @@ export function register(add) {
         } catch {}
       })();
       ctx.waitUntil ? ctx.waitUntil(job) : await job;
+    }
+    // Adaptive HLS via Cloudflare Stream (no-op unless configured); R2 MP4 plays meanwhile
+    if (type !== "story" && media.some((m) => m.media_type === "video")) {
+      const sj = streamPostVideos(env, url.origin, id).catch((e) => console.error("stream", e.message));
+      ctx.waitUntil ? ctx.waitUntil(sj) : await sj;
     }
     await emitEvent(env, "sync", { reason: "post_created", type });
     const [hydrated] = await hydratePosts(env, me, [await one(env, "SELECT * FROM posts WHERE id = ?", id)]);

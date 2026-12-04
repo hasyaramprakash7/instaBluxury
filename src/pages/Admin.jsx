@@ -6,6 +6,43 @@ import { Avatar, Spinner, Empty, Name, PostTile } from "../components/ui";
 import { AdRow } from "./Ads";
 import * as I from "../components/Icons";
 
+function StreamCard() {
+  const { toast } = useApp();
+  const [st, setSt] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => api("/admin/stream").then(setSt).catch(() => {});
+  useEffect(() => { load(); }, []);
+  if (!st) return null;
+  const c = st.counts || {};
+  const backfill = async () => {
+    setBusy(true);
+    try {
+      const r = await api("/admin/stream/backfill", { method: "POST" });
+      toast(r.errors?.length ? `Stream error: ${r.errors[0]}` : `Queued ${r.queued} videos, ${r.remaining} left`);
+      load();
+    } catch (e) { toast(e.message); }
+    setBusy(false);
+  };
+  return (
+    <div className="card" style={{ padding: 16, marginBottom: 16 }}>
+      <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+        <div>
+          <div className="bold">HLS video streaming (Cloudflare Stream)</div>
+          <div className="small muted" style={{ marginTop: 4 }}>
+            {st.enabled
+              ? `Ready ${c.ready || 0} · Encoding ${c.pending || 0} · Failed ${c.error || 0} · Not sent ${c.none || 0}`
+              : "Off. Add the STREAM_API_TOKEN secret to turn on adaptive streaming; videos play from R2 until then."}
+          </div>
+        </div>
+        {st.enabled && <div className="row" style={{ gap: 8 }}>
+          <button className="btn sm" onClick={load}>Refresh</button>
+          <button className="btn sm primary" disabled={busy || !c.none} onClick={backfill}>{busy ? "Sending…" : "Send older videos"}</button>
+        </div>}
+      </div>
+    </div>
+  );
+}
+
 function Dashboard() {
   const [s, setS] = useState(null);
   const [msg, setMsg] = useState("");
@@ -48,6 +85,7 @@ function Dashboard() {
           )) : <span className="muted">No sign-ups in this period.</span>}
         </div>
       </div>
+      <StreamCard />
       <div className="card" style={{ padding: 16 }}>
         <div className="bold" style={{ marginBottom: 8 }}>Announcement to all users</div>
         <div className="row">
