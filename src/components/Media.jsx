@@ -3,12 +3,25 @@ import * as I from "./Icons";
 import { useSoundTrack, usesExternalSound } from "./Sound";
 
 // Global mute preference shared by all videos (like the app's sound toggle)
+// Browsers block sound until the user interacts, so videos start muted and switch to sound
+// on the first tap anywhere (like the app). The user's own mute choice is remembered after that.
 let globalMuted = true;
+let userChose = false;
 const muteBus = new EventTarget();
-export const setGlobalMuted = (m) => {
+export const setGlobalMuted = (m, byUser = true) => {
+  if (byUser) userChose = true;
   globalMuted = m;
   muteBus.dispatchEvent(new Event("m"));
 };
+if (typeof window !== "undefined") {
+  const unlock = () => {
+    window.removeEventListener("pointerdown", unlock, true);
+    window.removeEventListener("keydown", unlock, true);
+    if (!userChose) setGlobalMuted(false, false);
+  };
+  window.addEventListener("pointerdown", unlock, true);
+  window.addEventListener("keydown", unlock, true);
+}
 export function useMuted() {
   const [m, setM] = useState(globalMuted);
   useEffect(() => {

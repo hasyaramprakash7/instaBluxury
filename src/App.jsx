@@ -124,7 +124,6 @@ function Sidebar({ route, drawer, setDrawer }) {
             me && { label: "Settings", onClick: nav("/settings") },
             me && { label: "Your activity & insights", onClick: nav("/insights") },
             me && { label: "Saved", onClick: nav(`/${me.username}/saved`) },
-            { label: theme === "dark" ? "Switch to light mode" : "Switch to dark mode", onClick: () => setTheme(theme === "dark" ? "light" : "dark") },
             { label: "Install app", onClick: install },
             me && { label: "Report a problem", onClick: () => open("report", { type: "user", id: "app-feedback" }) },
             me ? { label: "Log out", tone: "red", onClick: logout } : { label: "Log in", tone: "blue", onClick: () => open("auth") },

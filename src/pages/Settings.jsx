@@ -168,10 +168,6 @@ function Appearance() {
     <>
       <h2>Appearance & app</h2>
       <div className="set-row">
-        <div className="row"><I.Moon /> <span className="bold">Dark mode</span></div>
-        <Switch on={theme === "dark"} onChange={(v) => setTheme(v ? "dark" : "light")} />
-      </div>
-      <div className="set-row">
         <div><div className="bold">Install BLuxury web app</div><div className="hint">Full-screen app on your home screen with offline caching.</div></div>
         <button className="btn primary sm" onClick={install} disabled={isStandalone}>{isStandalone ? "Installed" : "Install"}</button>
       </div>

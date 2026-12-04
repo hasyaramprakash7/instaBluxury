@@ -157,3 +157,5 @@ export const Wordmark = ({ size = 30, onClick }) => (
 export const Bag = (p) => <S {...p}><path d="M5 8h14l-1 13H6z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></S>;
 export const Upload = (p) => <S {...p}><path d="M12 16V4M7 9l5-5 5 5M4 20h16" /></S>;
 export const AudioWave = (p) => <S {...p}><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" /></S>;
+export const Flip = (p) => <S {...p}><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2" /><path d="M20 4v4h-4M4 20v-4h4" /></S>;
+export const CameraIc = (p) => <S {...p}><path d="M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><circle cx="12" cy="13" r="4" /></S>;

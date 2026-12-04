@@ -5,6 +5,7 @@ import { FILTERS, RATIOS, filterCss, canCompressVideo } from "../lib/media";
 import { startUpload } from "../lib/uploads";
 import { Avatar, Modal, Spinner, Switch } from "./ui";
 import { SoundPicker } from "./Sound";
+import { CameraCapture, FxPreview, FaceStrip, EffectStrip } from "./Camera";
 import * as I from "./Icons";
 
 const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED"];
@@ -36,6 +37,8 @@ export default function CreateModal({ kind: initialKind = "post", sharePost, sou
   const [over, setOver] = useState(false);
   const [sound, setSound] = useState(initialSound);
   const [picker, setPicker] = useState(false);
+  const [camera, setCamera] = useState(false);
+  const [editTab, setEditTab] = useState("filters");
   const [products, setProducts] = useState([]);
   const [collabUser, setCollabUser] = useState(null);
   const [collabOpen, setCollabOpen] = useState(false);
@@ -90,7 +93,7 @@ export default function CreateModal({ kind: initialKind = "post", sharePost, sou
     const files = [...list].filter((f) => /^image\/|^video\//.test(f.type));
     if (!files.length) return setErr("Please choose photos or videos");
     if (kind === "reel" && !files[0].type.startsWith("video/")) return setErr("Reels need a video");
-    const next = files.slice(0, max - (kind === "post" ? items.length : 0)).map((f) => ({ file: f, url: URL.createObjectURL(f), type: f.type.startsWith("video/") ? "video" : "image", filter: "normal" }));
+    const next = files.slice(0, max - (kind === "post" ? items.length : 0)).map((f) => ({ file: f, url: URL.createObjectURL(f), type: f.type.startsWith("video/") ? "video" : "image", filter: "normal", effect: "none", face: "none" }));
     setItems((it) => (kind === "post" ? [...it, ...next] : next));
     setStep("edit");
     if (kind === "story" || kind === "reel") setRatio("9:16");
@@ -189,7 +192,10 @@ export default function CreateModal({ kind: initialKind = "post", sharePost, sou
               Media is compressed on your device before upload.
             </div>
             {err && <div className="err">{err}</div>}
-            <button className="btn primary" onClick={() => fileRef.current.click()}>Select from device</button>
+            <div className="row" style={{ gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+              <button className="btn primary" onClick={() => fileRef.current.click()}>Select from device</button>
+              <button className="btn" onClick={() => setCamera(true)}><I.CameraIc size={18} /> Camera & face filters</button>
+            </div>
             <input ref={fileRef} type="file" accept={accept} multiple={kind === "post"} hidden onChange={(e) => addFiles(e.target.files)} />
           </div>
         </>
@@ -207,6 +213,8 @@ export default function CreateModal({ kind: initialKind = "post", sharePost, sou
                   </div>
                 )}
               </div>
+            ) : item.effect !== "none" || item.face !== "none" ? (
+              <FxPreview item={item} style={previewStyle} />
             ) : item.type === "video" ? (
               <video src={item.url} autoPlay muted loop playsInline style={previewStyle} />
             ) : (
@@ -240,8 +248,19 @@ export default function CreateModal({ kind: initialKind = "post", sharePost, sou
           <div className="create-side">
             {step === "edit" && (
               <>
-                <div className="bold" style={{ marginBottom: 12 }}>Filters</div>
-                <div className="filters">
+                <div className="seg" style={{ marginBottom: 12 }}>
+                  <button className={editTab === "filters" ? "on" : ""} onClick={() => setEditTab("filters")}>Colour</button>
+                  <button className={editTab === "effects" ? "on" : ""} onClick={() => setEditTab("effects")}>Effects</button>
+                  <button className={editTab === "face" ? "on" : ""} onClick={() => setEditTab("face")}>Face</button>
+                </div>
+                {editTab === "effects" && <EffectStrip value={item.effect} onChange={(v) => setItems(items.map((it, i) => (i === cur ? { ...it, effect: v } : it)))} />}
+                {editTab === "face" && (
+                  <>
+                    <FaceStrip value={item.face} onChange={(v) => setItems(items.map((it, i) => (i === cur ? { ...it, face: v } : it)))} />
+                    <p className="hint">Face filters follow every face in the photo or video.</p>
+                  </>
+                )}
+                <div className="filters" style={editTab === "filters" ? null : { display: "none" }}>
                   {FILTERS.map((f) => (
                     <button key={f.id} className={item.filter === f.id ? "on" : ""} onClick={() => setItems(items.map((it, i) => (i === cur ? { ...it, filter: f.id } : it)))}>
                       {item.type === "video" ? <video src={item.url} muted style={{ width: 88, height: 88, objectFit: "cover", borderRadius: 4, filter: f.css }} /> : <img src={item.url} style={{ filter: f.css }} />}
@@ -372,6 +391,7 @@ export default function CreateModal({ kind: initialKind = "post", sharePost, sou
         </div>
       )}
 
+      {camera && <CameraCapture allowVideo onClose={() => setCamera(false)} onCapture={(f) => { setCamera(false); addFiles([f]); }} />}
       {picker && <SoundPicker value={sound} onPick={(x) => { setSound(x); setPicker(false); }} onClose={() => setPicker(false)} />}
       {sound && (step === "edit" || step === "details") && <audio src={sound.audio_url} autoPlay loop />}
     </Modal>

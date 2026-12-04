@@ -4,6 +4,8 @@
 //            downscaled to 720p/1080p at a capped bitrate, with a JPEG poster thumbnail.
 //  Results are typically 5–15× smaller than camera originals, which keeps R2 egress & load time low.
 
+import { renderFx, getLandmarker } from "./fx";
+
 export const FILTERS = [
   { id: "normal", name: "Normal", css: "none" },
   { id: "lux", name: "Lux", css: "contrast(1.1) saturate(1.25) brightness(1.04)" },
@@ -78,7 +80,7 @@ function drawOverlayText(ctx, W, H, overlay) {
   });
 }
 
-export async function processImage(file, { ratio = null, filter = "normal", maxDim = 1440, quality = 0.85, overlay = null } = {}) {
+export async function processImage(file, { ratio = null, filter = "normal", maxDim = 1440, quality = 0.85, overlay = null, effect = "none", face = "none" } = {}) {
   const bmp = await loadBitmap(file);
   const w = bmp.width;
   const h = bmp.height;
@@ -92,15 +94,17 @@ export async function processImage(file, { ratio = null, filter = "normal", maxD
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingQuality = "high";
   const css = filterCss(filter);
-  if (css !== "none" && "filter" in ctx) ctx.filter = css;
-  ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, W, H);
-  ctx.filter = "none";
+  let faces = [];
+  if (face !== "none") {
+    try { faces = (await getLandmarker("IMAGE")).detect(bmp).faceLandmarks || []; } catch {}
+  }
+  renderFx(ctx, bmp, { W, H, sx, sy, sw, sh, css, effect, face, faces, t: 0.6 });
   drawOverlayText(ctx, W, H, overlay);
   bmp.close?.();
   let blob = await canvasToBlob(canvas, "image/webp", quality);
   if (!blob || blob.type !== "image/webp") blob = await canvasToBlob(canvas, "image/jpeg", quality);
   // Never upload something bigger than the original if no edits were made
-  if (!ratio && filter === "normal" && !overlay && blob.size > file.size && /jpeg|webp/.test(file.type) && Math.max(w, h) <= maxDim) {
+  if (!ratio && filter === "normal" && effect === "none" && face === "none" && !overlay && blob.size > file.size && /jpeg|webp/.test(file.type) && Math.max(w, h) <= maxDim) {
     return { blob: file, width: w, height: h, type: "image" };
   }
   return { blob: new File([blob], `photo.${blob.type === "image/webp" ? "webp" : "jpg"}`, { type: blob.type }), width: W, height: H, type: "image" };
@@ -150,7 +154,7 @@ function pickRecorderMime() {
 export const canCompressVideo = () => !!pickRecorderMime() && !!HTMLCanvasElement.prototype.captureStream;
 
 // Re-encodes a video in real time through the browser's (usually hardware) encoder.
-export async function compressVideo(file, { maxDim = 1080, bitrate = 2_800_000, maxDuration = 180, filter = "normal", extract = false, onProgress, signal } = {}) {
+export async function compressVideo(file, { maxDim = 1080, bitrate = 2_800_000, maxDuration = 180, filter = "normal", effect = "none", face = "none", extract = false, onProgress, signal } = {}) {
   const mime = pickRecorderMime();
   const meta = await videoMeta(file);
   const { width, height, duration } = meta;
@@ -158,7 +162,8 @@ export async function compressVideo(file, { maxDim = 1080, bitrate = 2_800_000, 
   if (!mime || !HTMLCanvasElement.prototype.captureStream) return { blob: file, width, height, duration, type: "video", skipped: true };
   // Small, already-efficient files skip re-encoding
   const bitsPerSec = (file.size * 8) / Math.max(1, duration);
-  if (filter === "normal" && bitsPerSec < bitrate * 1.2 && Math.max(width, height) <= maxDim && /mp4/.test(file.type)) {
+  const plain = filter === "normal" && effect === "none" && face === "none";
+  if (plain && bitsPerSec < bitrate * 1.2 && Math.max(width, height) <= maxDim && /mp4/.test(file.type)) {
     return { blob: file, width, height, duration, type: "video", skipped: true };
   }
   const scale = Math.min(1, maxDim / Math.max(width, height));
@@ -205,9 +210,14 @@ export async function compressVideo(file, { maxDim = 1080, bitrate = 2_800_000, 
   const done = new Promise((r) => (rec.onstop = r));
 
   let raf;
+  const lm = face !== "none" ? await getLandmarker("VIDEO").catch(() => null) : null;
+  let lastTs = 0;
   const draw = () => {
-    if (css !== "none") ctx.filter = css;
-    ctx.drawImage(v, 0, 0, W, H);
+    let faces = [];
+    if (lm) {
+      try { lastTs = Math.max(lastTs + 1, Math.round(performance.now())); faces = lm.detectForVideo(v, lastTs).faceLandmarks || []; } catch {}
+    }
+    renderFx(ctx, v, { W, H, css, effect, face, faces, t: v.currentTime });
     onProgress && onProgress(Math.min(0.99, v.currentTime / Math.min(duration, maxDuration)));
     if (v.currentTime >= maxDuration) v.pause();
     if (!v.paused && !v.ended) raf = (v.requestVideoFrameCallback ? v.requestVideoFrameCallback(draw) : requestAnimationFrame(draw));
@@ -236,7 +246,7 @@ export async function compressVideo(file, { maxDim = 1080, bitrate = 2_800_000, 
   const blob = new Blob(chunks, { type });
   onProgress && onProgress(1);
   const audio = audioChunks.length ? audioFile(audioChunks) : null;
-  if (blob.size === 0 || (blob.size > file.size && filter === "normal")) return { blob: file, width, height, duration, type: "video", skipped: true, audio };
+  if (blob.size === 0 || (blob.size > file.size && plain)) return { blob: file, width, height, duration, type: "video", skipped: true, audio };
   return {
     audio,
     blob: new File([blob], `video.${type === "video/mp4" ? "mp4" : "webm"}`, { type }),

@@ -164,7 +164,7 @@ function Users() {
       <input className="input" style={{ marginBottom: 12, maxWidth: 400 }} placeholder="Search name, username, email, phone" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="card" style={{ overflowX: "auto" }}>
         {!users ? <Spinner /> : (
-          <table className="table">
+          <table className="table admin-users">
             <thead><tr><th>User</th><th>Contact</th><th>Posts</th><th>Followers</th><th>Joined</th><th>Last active</th><th>Actions</th></tr></thead>
             <tbody>
               {users.map((u) => (
@@ -175,12 +175,12 @@ function Users() {
                       <div><Name user={u} className="bold" />{u.is_admin && <span className="status approved" style={{ marginLeft: 6 }}>admin</span>}{u.banned && <span className="status rejected" style={{ marginLeft: 6 }}>suspended</span>}<div className="muted small">{u.full_name}</div></div>
                     </div>
                   </td>
-                  <td className="small">{u.email}<div className="muted">{u.phone}</div></td>
-                  <td>{u.posts}</td>
-                  <td>{u.followers}</td>
-                  <td className="small">{new Date(u.created).toLocaleDateString()}</td>
-                  <td className="small">{u.last_active ? timeAgo(u.last_active, true) : "—"}</td>
-                  <td>
+                  <td className="small" data-l="Contact">{u.email}<div className="muted">{u.phone}</div></td>
+                  <td data-l="Posts">{u.posts}</td>
+                  <td data-l="Followers">{u.followers}</td>
+                  <td className="small" data-l="Joined">{new Date(u.created).toLocaleDateString()}</td>
+                  <td className="small" data-l="Last active">{u.last_active ? timeAgo(u.last_active, true) : "—"}</td>
+                  <td className="acts">
                     <div className="row" style={{ gap: 4, flexWrap: "wrap" }}>
                       <button className="btn sm" onClick={() => act(u, u.verified ? "unverify" : "verify")}>{u.verified ? "Unverify" : "Verify"}</button>
                       {u.id !== me.id && <button className={"btn sm" + (u.banned ? "" : " danger")} onClick={() => act(u, u.banned ? "unban" : "ban")}>{u.banned ? "Restore" : "Suspend"}</button>}
@@ -270,7 +270,7 @@ export default function Admin() {
           <div className="muted">Ad approvals, moderation and platform health</div>
         </div>
       </div>
-      <div className="seg" style={{ margin: "18px 0" }}>
+      <div className="seg admin-tabs" style={{ margin: "18px 0" }}>
         {[["dashboard", "Dashboard"], ["ads", "Ad approvals"], ["users", "Users"], ["reports", "Reports"], ["content", "Content"]].map(([k, l]) => (
           <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>
         ))}

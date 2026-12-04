@@ -72,6 +72,8 @@ async function run(id, job) {
         const out = await processImage(it.file, {
           ratio: RATIOS[ratio] || null,
           filter: it.filter,
+          effect: it.effect || "none",
+          face: it.face || "none",
           maxDim: kind === "story" ? 1920 : 1440,
           overlay: kind === "story" && overlay?.text ? overlay : null,
         });
@@ -84,13 +86,16 @@ async function run(id, job) {
         // The first video's own soundtrack becomes this post's "original audio" unless a library sound was chosen
         const wantAudio = !sound && !originalAudio;
         let out = { blob: it.file };
-        if (optimize && canCompressVideo()) {
+        const styled = (it.effect && it.effect !== "none") || (it.face && it.face !== "none") || it.filter !== "normal";
+        if ((optimize || styled) && canCompressVideo()) {
           set(`Compressing video${tag} on your device`, base);
           out = await compressVideo(it.file, {
             maxDim: 1080,
             bitrate: kind === "post" ? 3_000_000 : 2_600_000,
             maxDuration: kind === "reel" ? 180 : 600,
             filter: it.filter,
+            effect: it.effect || "none",
+            face: it.face || "none",
             extract: wantAudio,
             onProgress: (p) => set(`Compressing video${tag} on your device`, base + span * p * 0.45),
           });

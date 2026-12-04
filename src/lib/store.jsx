@@ -40,7 +40,9 @@ export function AppProvider({ children }) {
   const [me, setMe] = useState(null);
   const [booted, setBooted] = useState(false);
   const [path, setPath] = useState(readPath);
-  const [theme, setTheme] = useState(() => localStorage.getItem("bl_theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+  // White theme only (royal green + gold); dark mode was removed by request
+  const theme = "light";
+  const setTheme = () => {};
   const [toastMsg, setToastMsg] = useState(null);
   const [modal, setModal] = useState(null); // { type, ...props }
   const [viewer, setViewer] = useState(null); // full-screen reel-style viewer layer { items, index, title, more }
@@ -49,10 +51,9 @@ export function AppProvider({ children }) {
   const toastTimer = useRef();
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem("bl_theme", theme);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#000000" : "#ffffff");
-  }, [theme]);
+    document.documentElement.dataset.theme = "light";
+    localStorage.removeItem("bl_theme");
+  }, []);
 
   const toast = useCallback((msg) => {
     setToastMsg(msg);
