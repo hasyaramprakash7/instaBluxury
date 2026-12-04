@@ -126,16 +126,34 @@ export const Activity = (p) => <S {...p}><path d="M22 12h-4l-3 9L9 3l-3 9H2" /><
 export const Reply = (p) => <S {...p}><path d="M9 14 4 9l5-5" /><path d="M20 20v-7a4 4 0 0 0-4-4H4" /></S>;
 export const Gallery = ImageIc;
 
-export const LogoMark = ({ size = 26 }) => (
-  <svg width={size} height={size} viewBox="0 0 48 48" aria-label="BLuxury">
+export const LogoMark = ({ size = 26, flat = false }) => {
+  // unique gradient ids: a hidden copy elsewhere on the page must not break this one
+  const id = React.useId().replace(/:/g, "");
+  return (
+  <svg className="lm" width={size} height={size} viewBox="0 0 512 512" aria-label="BLuxury">
     <defs>
-      <linearGradient id="lm" x1="0" y1="1" x2="1" y2="0">
-        <stop offset="0" stopColor="#d4af37" />
-        <stop offset=".5" stopColor="#e0457b" />
-        <stop offset="1" stopColor="#7b2ff7" />
+      <linearGradient id={"g" + id} x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stopColor="#8a6a1f" /><stop offset=".35" stopColor="#d4af37" /><stop offset=".55" stopColor="#f6e09a" /><stop offset=".8" stopColor="#c9a24a" /><stop offset="1" stopColor="#8a6a1f" />
       </linearGradient>
+      <radialGradient id={"n" + id} cx=".5" cy=".35" r=".8"><stop offset="0" stopColor="#0b7a50" /><stop offset=".6" stopColor="#00573a" /><stop offset="1" stopColor="#003422" /></radialGradient>
     </defs>
-    <rect x="3" y="3" width="42" height="42" rx="13" fill="none" stroke="url(#lm)" strokeWidth="4.5" />
-    <text x="24" y="33" textAnchor="middle" fontFamily="'Playfair Display', Georgia, serif" fontStyle="italic" fontWeight="700" fontSize="24" fill="url(#lm)">B</text>
+    {!flat && <rect width="512" height="512" rx="112" fill={"url(#n" + id + ")"} />}
+    <circle cx="256" cy="256" r="206" fill="none" stroke={"url(#g" + id + ")"} strokeWidth="14" />
+    <g transform="translate(-16,-2)">
+      <path fillRule="evenodd" fill={"url(#g" + id + ")"} d="M150 128H292C346 128 378 156 378 196C378 224 362 242 336 252C372 262 394 288 394 324C394 362 362 388 306 388H150V370H174V146H150ZM222 148V242H284C314 242 330 224 330 195C330 166 314 148 284 148ZM222 264V366H296C330 366 346 348 346 315C346 282 330 264 296 264Z" />
+    </g>
+    <path fill={"url(#g" + id + ")"} d="M256 72l7 15 15 7-15 7-7 15-7-15-15-7 15-7z" />
   </svg>
 );
+};
+
+// Full brand lock-up: monogram + "BLUXURY / SOCIAL MEDIA"
+export const Wordmark = ({ size = 30, onClick }) => (
+  <span className="logo-word" onClick={onClick}>
+    <LogoMark size={size} />
+    <span>BLUXURY<small>SOCIAL MEDIA</small></span>
+  </span>
+);
+export const Bag = (p) => <S {...p}><path d="M5 8h14l-1 13H6z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></S>;
+export const Upload = (p) => <S {...p}><path d="M12 16V4M7 9l5-5 5 5M4 20h16" /></S>;
+export const AudioWave = (p) => <S {...p}><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" /></S>;

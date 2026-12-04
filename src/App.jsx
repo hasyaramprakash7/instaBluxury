@@ -14,6 +14,9 @@ import Profile, { NewHighlightModal } from "./pages/Profile";
 import Notifications from "./pages/Notifications";
 
 const Reels = lazy(() => import("./pages/Reels"));
+const ReelViewer = lazy(() => import("./pages/Reels").then((m) => ({ default: m.ReelViewer })));
+const AudioPage = lazy(() => import("./components/Sound").then((m) => ({ default: m.AudioPage })));
+import { ProductsSheet } from "./components/Sound";
 const Direct = lazy(() => import("./pages/Direct"));
 const CreateModal = lazy(() => import("./components/CreateModal"));
 const AdsManager = lazy(() => import("./pages/Ads"));
@@ -22,7 +25,7 @@ const Admin = lazy(() => import("./pages/Admin"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Insights = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Insights })));
 
-const RESERVED = new Set(["explore", "reels", "reel", "direct", "notifications", "p", "ads", "admin", "insights", "settings", "accounts", "login", "signup", "api"]);
+const RESERVED = new Set(["explore", "reels", "reel", "direct", "notifications", "p", "ads", "admin", "insights", "settings", "accounts", "login", "signup", "api", "audio"]);
 
 function parse(path) {
   const [p, qs] = path.split("?");
@@ -38,6 +41,7 @@ function parse(path) {
   }
   if (a === "reels") return { name: "reels" };
   if (a === "reel" && b) return { name: "reels", id: b };
+  if (a === "audio" && b) return { name: "audio", id: b };
   if (a === "direct") {
     if (b === "t" && c) return { name: "direct", thread: c, auth: true };
     if (b === "new") return { name: "direct", newTo: q.get("to"), auth: true };
@@ -91,8 +95,8 @@ function Sidebar({ route, drawer, setDrawer }) {
   return (
     <aside className={"side" + (narrow ? " narrow" : "")}>
       <div className="logo" onClick={nav("/")}>
-        <span className="logo-word">BL<b>uxury</b></span>
-        <span className="logo-mark"><I.LogoMark /></span>
+        <I.Wordmark size={34} />
+        <span className="logo-mark"><I.LogoMark size={30} /></span>
       </div>
       <nav className="nav">
         <Item on={route.name === "home" && !drawer} icon={<I.Home on={route.name === "home" && !drawer} />} label="Home" onClick={nav("/")} />
@@ -131,6 +135,16 @@ function Sidebar({ route, drawer, setDrawer }) {
   );
 }
 
+function ViewerHost() {
+  const { viewer, closeViewer } = useApp();
+  if (!viewer) return null;
+  return (
+    <Suspense fallback={<div className="viewer"><Spinner /></div>}>
+      <ReelViewer key={viewer.items[viewer.index]?.id} items={viewer.items} index={viewer.index} title={viewer.title} more={viewer.more} onClose={closeViewer} />
+    </Suspense>
+  );
+}
+
 function ModalHost() {
   const { modal, close, go } = useApp();
   if (!modal) return null;
@@ -150,7 +164,8 @@ function ModalHost() {
     case "stories": return <StoryViewer groups={p.groups} start={p.start} onDone={p.onDone} onClose={close} />;
     case "profileMenu": return <ProfileMenu user={p.user} onClose={close} />;
     case "newHighlight": return <NewHighlightModal onClose={close} onDone={p.onDone} />;
-    case "create": return lazyWrap(<CreateModal kind={p.kind} sharePost={p.sharePost} onClose={close} onCreated={() => {}} />);
+    case "create": return lazyWrap(<CreateModal kind={p.kind} sharePost={p.sharePost} sound={p.sound} onClose={close} />);
+    case "products": return <ProductsSheet post={p.post} onClose={close} />;
     default: return null;
   }
 }
@@ -195,6 +210,7 @@ function Shell() {
       case "place": page = <PlacePage name={route.place} />; break;
       case "people": page = <PeoplePage />; break;
       case "reels": page = <Reels startId={route.id} />; break;
+      case "audio": page = <AudioPage id={route.id} />; break;
       case "direct": page = <Direct threadId={route.thread} newTo={route.newTo} />; break;
       case "notifications": page = <Notifications />; break;
       case "post": page = <PostPage id={route.id} />; break;
@@ -216,7 +232,7 @@ function Shell() {
         {showTop && (
           <header className="topbar">
             {route.name === "home" ? (
-              <span className="logo-word" onClick={() => go("/")}>BL<b>uxury</b></span>
+              <I.Wordmark size={28} onClick={() => go("/")} />
             ) : (
               <div className="row">
                 <button className="icon-btn" style={{ padding: 4 }} onClick={() => history.back()} aria-label="Back"><I.Back /></button>
@@ -269,6 +285,7 @@ function Shell() {
         )}
       </nav>
 
+      <ViewerHost />
       <ModalHost />
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </div>

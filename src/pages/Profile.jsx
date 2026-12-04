@@ -67,7 +67,7 @@ export function NewHighlightModal({ onClose, onDone }) {
 }
 
 export default function Profile({ username, tab = "posts" }) {
-  const { me, go, open, requireAuth } = useApp();
+  const { me, go, open, openViewer, requireAuth } = useApp();
   const [u, setU] = useState(null);
   const [err, setErr] = useState("");
   const [items, setItems] = useState(null);
@@ -110,6 +110,14 @@ export default function Profile({ username, tab = "posts" }) {
     );
   }
   if (!u) return <Spinner />;
+
+  const openGrid = (p) => {
+
+    const list = (items || []).filter((x) => x.type !== "story");
+
+    openViewer({ items: list, index: Math.max(0, list.findIndex((x) => x.id === p.id)), title: u.username });
+
+  };
 
   const T = (id, label, icon) => (
     <button className={tab === id ? "on" : ""} onClick={() => { setColl(null); go(`/${u.username}${id === "posts" ? "" : "/" + id}`, { replace: true }); }}>
@@ -221,7 +229,7 @@ export default function Profile({ username, tab = "posts" }) {
           ) : (
             <div className="grid3">
               {items.map((p) => (
-                <PostTile key={p.id} post={p} reel={tab === "reels"} onClick={() => (p.type === "story" ? open("stories", { groups: [{ user: p.user, items: [p], is_me: true }], start: 0 }) : open("post", { post: p }))} />
+                <PostTile key={p.id} post={p} reel={tab === "reels"} onClick={() => (p.type === "story" ? open("stories", { groups: [{ user: p.user, items: [p], is_me: true }], start: 0 }) : openGrid(p))} />
               ))}
             </div>
           )}

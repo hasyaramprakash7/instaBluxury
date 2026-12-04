@@ -1,3 +1,4 @@
+import { resolveSound } from "./sounds.js";
 import { streamPostVideos, deleteStreamVideos } from "../stream.js";
 import {
   json, fail, uid, now, one, all, run, allIn, mediaUrl, publicUser, emitEvent, notify, learn,
@@ -9,7 +10,26 @@ import { ensureDm, sendMessage } from "./messages.js";
 const TYPES = {
   "image/jpeg": ["jpg", "image"], "image/png": ["png", "image"], "image/webp": ["webp", "image"], "image/gif": ["gif", "image"],
   "video/mp4": ["mp4", "video"], "video/webm": ["webm", "video"], "video/quicktime": ["mov", "video"],
+  "audio/webm": ["weba", "audio"], "audio/ogg": ["ogg", "audio"], "audio/mp4": ["m4a", "audio"], "audio/mpeg": ["mp3", "audio"], "audio/aac": ["aac", "audio"], "audio/x-m4a": ["m4a", "audio"],
 };
+
+// Shoppable product tags: [{ name, price, currency, url }]
+export function cleanProducts(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  for (const x of list.slice(0, 5)) {
+    const name = String(x?.name || "").trim().slice(0, 80);
+    if (!name) continue;
+    let url = String(x?.url || "").trim();
+    if (url && !/^https?:\/\//i.test(url)) url = "https://" + url;
+    try { url = url ? new URL(url).href : ""; } catch { url = ""; }
+    if (url && !/^https?:/i.test(url)) url = "";
+    const price = Math.max(0, Math.round((Number(String(x?.price ?? "").replace(/[^0-9.]/g, "")) || 0) * 100) / 100);
+    const currency = /^[A-Z]{3}$/.test(String(x?.currency || "")) ? x.currency : "INR";
+    out.push({ name, price, currency, url });
+  }
+  return out;
+}
 const MAX_BYTES = 100 * 1024 * 1024;
 
 async function getPost(env, id) {
@@ -125,6 +145,14 @@ export function register(add) {
       ),
       ...tags.map((t) => env.DB.prepare("INSERT OR IGNORE INTO post_hashtags (post_id, tag) VALUES (?, ?)").bind(id, t)),
     ]);
+
+    // Audio: reuse a library sound, or register this video's extracted original audio
+    const soundId = await resolveSound(env, me, b, id, first, caption).catch((e) => (console.error("sound", e.message), null));
+    const products = type === "story" ? [] : cleanProducts(b.products);
+    if (soundId || products.length) {
+      await run(env, "UPDATE posts SET sound_id = ?, sound_start = ?, products = ? WHERE id = ?",
+        soundId, Math.max(0, Number(b.sound_start) || 0), products.length ? JSON.stringify(products) : null, id);
+    }
 
     // Tagged people
     const tagIds = [...new Set((b.tag_user_ids || []).map(String))].filter((x) => x !== me.id).slice(0, 20);
@@ -425,7 +453,7 @@ export function register(add) {
     const start = url.searchParams.get("start");
     let items = interleaveAds(rows, ads, 4, 8);
     if (start && page === 0) {
-      const s = await one(env, "SELECT * FROM posts WHERE id = ? AND type = 'reel'", start);
+      const s = await one(env, "SELECT * FROM posts WHERE id = ? AND type IN ('reel','post')", start);
       if (s && (await canSee(env, me, s))) items = [s, ...items.filter((x) => x.id !== s.id)];
     }
     return json({ items: await hydratePosts(env, me, items, { comments: false }), has_more: hasMore, page });

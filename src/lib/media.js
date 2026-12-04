@@ -150,7 +150,7 @@ function pickRecorderMime() {
 export const canCompressVideo = () => !!pickRecorderMime() && !!HTMLCanvasElement.prototype.captureStream;
 
 // Re-encodes a video in real time through the browser's (usually hardware) encoder.
-export async function compressVideo(file, { maxDim = 1080, bitrate = 2_800_000, maxDuration = 180, filter = "normal", onProgress, signal } = {}) {
+export async function compressVideo(file, { maxDim = 1080, bitrate = 2_800_000, maxDuration = 180, filter = "normal", extract = false, onProgress, signal } = {}) {
   const mime = pickRecorderMime();
   const meta = await videoMeta(file);
   const { width, height, duration } = meta;
@@ -183,12 +183,20 @@ export async function compressVideo(file, { maxDim = 1080, bitrate = 2_800_000, 
 
   // Route audio through WebAudio so it is recorded but not played aloud
   let audioCtx;
+  let audioRec = null;
+  const audioChunks = [];
   try {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const src = audioCtx.createMediaElementSource(v);
     const dest = audioCtx.createMediaStreamDestination();
     src.connect(dest);
     dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+    // Parallel audio-only recording → the reel's "original audio" stored separately for reuse
+    const am = extractMime();
+    if (extract && am && dest.stream.getAudioTracks().length) {
+      audioRec = new MediaRecorder(new MediaStream(dest.stream.getAudioTracks()), { mimeType: am, audioBitsPerSecond: 128000 });
+      audioRec.ondataavailable = (e) => e.data.size && audioChunks.push(e.data);
+    }
   } catch {}
 
   const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bitrate, audioBitsPerSecond: 128000 });
@@ -205,6 +213,8 @@ export async function compressVideo(file, { maxDim = 1080, bitrate = 2_800_000, 
     if (!v.paused && !v.ended) raf = (v.requestVideoFrameCallback ? v.requestVideoFrameCallback(draw) : requestAnimationFrame(draw));
   };
   rec.start(1000);
+  const audioDone = audioRec ? new Promise((r) => (audioRec.onstop = r)) : null;
+  audioRec?.start(1000);
   await v.play();
   draw();
   await new Promise((r) => {
@@ -215,7 +225,9 @@ export async function compressVideo(file, { maxDim = 1080, bitrate = 2_800_000, 
   });
   if (v.cancelVideoFrameCallback && raf) v.cancelVideoFrameCallback(raf);
   rec.stop();
+  if (audioRec && audioRec.state !== "inactive") audioRec.stop();
   await done;
+  if (audioDone) await audioDone;
   stream.getTracks().forEach((t) => t.stop());
   audioCtx?.close();
   URL.revokeObjectURL(v.src);
@@ -223,14 +235,64 @@ export async function compressVideo(file, { maxDim = 1080, bitrate = 2_800_000, 
   const type = mime.split(";")[0];
   const blob = new Blob(chunks, { type });
   onProgress && onProgress(1);
-  if (blob.size === 0 || (blob.size > file.size && filter === "normal")) return { blob: file, width, height, duration, type: "video", skipped: true };
+  const audio = audioChunks.length ? audioFile(audioChunks) : null;
+  if (blob.size === 0 || (blob.size > file.size && filter === "normal")) return { blob: file, width, height, duration, type: "video", skipped: true, audio };
   return {
+    audio,
     blob: new File([blob], `video.${type === "video/mp4" ? "mp4" : "webm"}`, { type }),
     width: W,
     height: H,
     duration: Math.min(duration, maxDuration),
     type: "video",
   };
+}
+
+function extractMime() {
+  if (typeof MediaRecorder === "undefined") return null;
+  return ["audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"].find((m) => MediaRecorder.isTypeSupported(m)) || null;
+}
+function audioFile(chunks) {
+  const type = (chunks[0]?.type || "audio/webm").split(";")[0];
+  const blob = new Blob(chunks, { type });
+  if (blob.size < 2000) return null;
+  return new File([blob], `audio.${type === "audio/mp4" ? "m4a" : type === "audio/ogg" ? "ogg" : "weba"}`, { type });
+}
+
+// Extracts a video's soundtrack into a small separate audio file (plays silently in real time).
+export async function extractAudio(file, { maxDuration = 90, signal } = {}) {
+  const am = extractMime();
+  if (!am) return null;
+  const v = document.createElement("video");
+  v.src = URL.createObjectURL(file);
+  v.playsInline = true;
+  try {
+    await new Promise((r, j) => { v.onloadeddata = r; v.onerror = j; });
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = ctx.createMediaElementSource(v);
+    const dest = ctx.createMediaStreamDestination();
+    src.connect(dest);
+    if (!dest.stream.getAudioTracks().length) { ctx.close(); return null; }
+    const rec = new MediaRecorder(dest.stream, { mimeType: am, audioBitsPerSecond: 128000 });
+    const chunks = [];
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const stopped = new Promise((r) => (rec.onstop = r));
+    rec.start(1000);
+    v.playbackRate = 1;
+    await v.play();
+    await new Promise((r) => {
+      v.onended = r;
+      v.onpause = r;
+      const t = setInterval(() => { if (v.currentTime >= maxDuration || signal?.aborted) { clearInterval(t); v.pause(); } }, 250);
+    });
+    rec.stop();
+    await stopped;
+    ctx.close();
+    return audioFile(chunks);
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(v.src);
+  }
 }
 
 export const fmtBytes = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.round(n / 1024) + " KB");

@@ -63,17 +63,23 @@ export function SearchResults({ q, onPick }) {
           <div className="grow"><div className="bold">{p.name}</div><div className="muted small">{p.c} posts</div></div>
         </div>
       ))}
-      {!r.users.length && !r.tags.length && !r.places.length && <div className="muted" style={{ textAlign: "center", padding: 40 }}>No results found.</div>}
+      {(r.sounds || []).map((s) => (
+        <div key={s.id} className="result-row" onClick={() => pick({ key: "s" + s.id, title: s.title, sub: `Audio · ${s.username}`, icon: "♪", path: `/audio/${s.id}` }, `/audio/${s.id}`)}>
+          <div className="tag-circle" style={s.cover_url ? { backgroundImage: `url(${s.cover_url})`, backgroundSize: "cover", color: "#fff" } : null}><I.Music size={20} /></div>
+          <div className="grow"><div className="bold">{s.title}</div><div className="muted small">Audio · {s.username} · {compact(s.use_count)} reels</div></div>
+        </div>
+      ))}
+      {!r.users.length && !r.tags.length && !r.places.length && !(r.sounds || []).length && <div className="muted" style={{ textAlign: "center", padding: 40 }}>No results found.</div>}
     </div>
   );
 }
 
-export function TileGrid({ items, explore }) {
-  const { open, go } = useApp();
+export function TileGrid({ items, explore, title }) {
+  const { openViewer } = useApp();
   return (
     <div className={explore ? "explore-grid" : "grid3"}>
-      {items.map((p) => (
-        <PostTile key={p.id} post={p} onClick={() => (p.type === "reel" && explore ? go(`/reel/${p.id}`) : open("post", { post: p }))} />
+      {items.map((p, i) => (
+        <PostTile key={p.id} post={p} onClick={() => openViewer({ items, index: i, title: title || "Explore", more: !!explore })} />
       ))}
     </div>
   );
@@ -139,7 +145,7 @@ export function TagPage({ tag }) {
         </div>
       </div>
       <div className="muted bold" style={{ padding: "0 4px 10px" }}>Top posts</div>
-      {!d ? <Spinner /> : <TileGrid items={d.items} />}
+      {!d ? <Spinner /> : <TileGrid items={d.items} title={"#" + tag} />}
     </div>
   );
 }
@@ -159,7 +165,7 @@ export function PlacePage({ name }) {
           <a className="link" href={`https://www.google.com/maps/search/${encodeURIComponent(name)}`} target="_blank" rel="noreferrer">Open in Maps</a>
         </div>
       </div>
-      {!d ? <Spinner /> : <TileGrid items={d.items} />}
+      {!d ? <Spinner /> : <TileGrid items={d.items} title={name} />}
     </div>
   );
 }

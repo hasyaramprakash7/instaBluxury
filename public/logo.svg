@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><defs>
+<linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a6a1f"/><stop offset=".35" stop-color="#d4af37"/><stop offset=".55" stop-color="#f6e09a"/><stop offset=".8" stop-color="#c9a24a"/><stop offset="1" stop-color="#8a6a1f"/></linearGradient>
+<radialGradient id="green" cx=".5" cy=".35" r=".8"><stop offset="0" stop-color="#0b7a50"/><stop offset=".6" stop-color="#00573a"/><stop offset="1" stop-color="#003422"/></radialGradient></defs>
+<rect width="512" height="512" rx="112" fill="url(#green)"/>
+<g transform="translate(256 256) scale(1) translate(-256 -256)">
+<circle cx="256" cy="256" r="206" fill="none" stroke="url(#gold)" stroke-width="7"/>
+<circle cx="256" cy="256" r="190" fill="none" stroke="url(#gold)" stroke-width="2" opacity=".7"/>
+<g transform="translate(-16,-2)"><path fill-rule="evenodd" fill="url(#gold)" d="M150 128H292C346 128 378 156 378 196C378 224 362 242 336 252C372 262 394 288 394 324C394 362 362 388 306 388H150V370H174V146H150ZM222 148V242H284C314 242 330 224 330 195C330 166 314 148 284 148ZM222 264V366H296C330 366 346 348 346 315C346 282 330 264 296 264Z"/></g>
+<path fill="url(#gold)" d="M256 72l7 15 15 7-15 7-7 15-7-15-15-7 15-7z"/>
+</g></svg>

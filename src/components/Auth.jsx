@@ -31,7 +31,7 @@ export function AuthForm({ initialMode = "login" }) {
   return (
     <div className="auth-box">
       <div className="auth-card">
-        <span className="logo-word">BL<b>uxury</b></span>
+        <I.Wordmark size={54} />
         {mode === "signup" && <p className="muted bold" style={{ fontSize: 16, marginTop: -14, marginBottom: 18 }}>Sign up to see photos and videos from your friends.</p>}
         <form onSubmit={submit}>
           {mode === "login" ? (

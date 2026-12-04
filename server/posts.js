@@ -7,7 +7,8 @@ export async function hydratePosts(env, me, rows, opts = {}) {
   const ids = rows.map((r) => r.id);
   const userIds = rows.flatMap((r) => [r.user_id, r.collab_user_id]).filter(Boolean);
 
-  const [users, media, liked, saved, following, tags, previews] = await Promise.all([
+  const soundIds = [...new Set(rows.map((r) => r.sound_id).filter(Boolean))];
+  const [users, media, liked, saved, following, tags, previews, sounds] = await Promise.all([
     allIn(env, "SELECT id, username, full_name, avatar_key, verified, is_private FROM users WHERE id IN (?)", userIds),
     allIn(env, "SELECT * FROM post_media WHERE post_id IN (?) ORDER BY idx ASC", ids),
     me ? allIn(env, "SELECT post_id FROM likes WHERE post_id IN (?) AND user_id = ?", ids, me.id) : [],
@@ -25,7 +26,13 @@ export async function hydratePosts(env, me, rows, opts = {}) {
           "SELECT c.id, c.post_id, c.text, c.created, u.username FROM comments c JOIN users u ON u.id = c.user_id WHERE c.post_id IN (?) AND c.parent_id IS NULL ORDER BY c.created DESC",
           ids
         ),
+    soundIds.length
+      ? allIn(env, "SELECT s.id, s.title, s.audio_key, s.cover_key, s.source_post_id, s.use_count, u.username, u.avatar_key FROM sounds s JOIN users u ON u.id = s.user_id WHERE s.id IN (?)", soundIds)
+      : [],
   ]);
+  const soundMap = Object.fromEntries(
+    sounds.map((s) => [s.id, { id: s.id, title: s.title, audio_url: mediaUrl(s.audio_key), cover_url: mediaUrl(s.cover_key) || mediaUrl(s.avatar_key), username: s.username, source_post_id: s.source_post_id, use_count: s.use_count }])
+  );
 
   const uMap = Object.fromEntries(users.map((u) => [u.id, u]));
   const likedSet = new Set(liked.map((r) => r.post_id));
@@ -62,6 +69,9 @@ export async function hydratePosts(env, me, rows, opts = {}) {
       location: p.location || "",
       alt_text: p.alt_text || "",
       music: p.music || "",
+      sound: (p.sound_id && soundMap[p.sound_id]) || null,
+      sound_start: p.sound_start || 0,
+      products: p.products ? safeJson(p.products) || [] : [],
       hashtags: String(p.hashtags || "").split(" ").filter(Boolean),
       created: p.created,
       expires: p.expires,

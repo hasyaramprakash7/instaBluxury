@@ -316,9 +316,9 @@ export function register(add) {
   // ---------- Search ----------
   add("GET", "/api/search", async ({ env, me, url }) => {
     const q = String(url.searchParams.get("q") || "").trim().toLowerCase().replace(/^[#@]/, "");
-    if (!q) return json({ users: [], tags: [], places: [] });
+    if (!q) return json({ users: [], tags: [], places: [], sounds: [] });
     const like = `%${q}%`;
-    const [users, tags, places] = await Promise.all([
+    const [users, tags, places, sounds] = await Promise.all([
       all(
         env,
         `SELECT u.*, (SELECT COUNT(*) FROM follows WHERE following_id = u.id) AS fc FROM users u
@@ -329,8 +329,14 @@ export function register(add) {
       ),
       all(env, "SELECT tag, COUNT(*) AS c FROM post_hashtags WHERE tag LIKE ? GROUP BY tag ORDER BY c DESC LIMIT 10", `${q}%`),
       all(env, "SELECT location AS name, COUNT(*) AS c FROM posts WHERE location LIKE ? AND location != '' GROUP BY location ORDER BY c DESC LIMIT 8", like),
+      all(env, "SELECT s.id, s.title, s.use_count, s.cover_key, u.username, u.avatar_key FROM sounds s JOIN users u ON u.id = s.user_id WHERE (LOWER(s.title) LIKE ? OR u.username LIKE ?) AND COALESCE(u.banned,0) = 0 ORDER BY s.use_count DESC LIMIT 6", like, like).catch(() => []),
     ]);
-    return json({ users: users.map((u) => ({ ...publicUser(u), followers: u.fc })), tags, places });
+    return json({
+      users: users.map((u) => ({ ...publicUser(u), followers: u.fc })),
+      tags,
+      places,
+      sounds: sounds.map((s) => ({ id: s.id, title: s.title, username: s.username, use_count: s.use_count, cover_url: mediaUrl(s.cover_key) || mediaUrl(s.avatar_key) })),
+    });
   }, { auth: false });
 
   // ---------- Notifications ----------
@@ -387,6 +393,7 @@ export function register(add) {
     await deleteStreamVideos(env, media.map((m) => m.stream_uid));
     const keys = media.flatMap((m) => [m.media_key, m.thumb_key]).filter((k) => k && !/^https?:/.test(k));
     if (me.avatar_key) keys.push(me.avatar_key);
+    for (const s of await all(env, "SELECT audio_key FROM sounds WHERE user_id = ?", me.id).catch(() => [])) if (s.audio_key && !/^https?:/.test(s.audio_key)) keys.push(s.audio_key);
     await Promise.all(keys.map((k) => env.BUCKET.delete(k).catch(() => {})));
     const id = me.id;
     const q = (sql) => env.DB.prepare(sql).bind(id);
@@ -407,6 +414,10 @@ export function register(add) {
       qq("DELETE FROM notifications WHERE user_id = ? OR actor_id = ?"),
       q("DELETE FROM highlight_items WHERE highlight_id IN (SELECT id FROM highlights WHERE user_id = ?)"),
       q("DELETE FROM highlights WHERE user_id = ?"),
+      q("DELETE FROM saved_sounds WHERE user_id = ?"),
+      q("DELETE FROM saved_sounds WHERE sound_id IN (SELECT id FROM sounds WHERE user_id = ?)"),
+      q("UPDATE posts SET sound_id = NULL WHERE sound_id IN (SELECT id FROM sounds WHERE user_id = ?)"),
+      q("DELETE FROM sounds WHERE user_id = ?"),
       q("DELETE FROM collections WHERE user_id = ?"),
       qq("DELETE FROM close_friends WHERE user_id = ? OR friend_id = ?"),
       qq("DELETE FROM mutes WHERE user_id = ? OR muted_id = ?"),

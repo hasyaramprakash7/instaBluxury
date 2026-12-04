@@ -5,6 +5,34 @@ import PostCard from "../components/PostCard";
 import { StoryTray } from "../components/Stories";
 import { Avatar, UserRow, FollowButton, Spinner, useInfinite, Name } from "../components/ui";
 import * as I from "../components/Icons";
+import { useUploads, onPublished, dismissUpload } from "../lib/uploads";
+
+// Top-of-feed progress card for background uploads (feed keeps scrolling underneath)
+function UploadCards() {
+  const jobs = useUploads();
+  if (!jobs.length) return null;
+  return (
+    <div className="uploads">
+      {jobs.map((j) => (
+        <div key={j.id} className={"upload-card " + j.status}>
+          <div className="upload-thumb">
+            {j.thumb && (j.isVideo ? <video src={j.thumb} muted playsInline /> : <img src={j.thumb} alt="" />)}
+            {j.status === "done" && <span className="ok"><I.Check size={18} /></span>}
+          </div>
+          <div className="grow" style={{ minWidth: 0 }}>
+            <div className="bold ellipsis">
+              {j.status === "done" ? (j.kind === "story" ? "Added to your story" : "Uploaded") : j.status === "error" ? "Upload failed" : `Posting your ${j.kind}…`}
+            </div>
+            <div className="muted small ellipsis">{j.status === "error" ? j.error : j.status === "done" ? (j.kind === "story" ? "Your story is live" : "Your post is now at the top of your feed") : j.label}</div>
+            {j.status === "working" && <div className="progress" style={{ marginTop: 6 }}><i style={{ width: `${Math.round(j.pct * 100)}%` }} /></div>}
+          </div>
+          {j.status === "error" && <button className="btn sm primary" onClick={j.retry}>Retry</button>}
+          {j.status !== "working" && <button className="icon-btn" onClick={() => dismissUpload(j.id)} aria-label="Dismiss"><I.Close size={16} /></button>}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function Home() {
   const { me, go, open, logout, install, isStandalone } = useApp();
@@ -42,6 +70,12 @@ export default function Home() {
     api("/suggestions").then((r) => setSugs(r.users.slice(0, 5))).catch(() => {});
   }, [me?.id]);
 
+  // A finished upload appears first in the feed right away
+  useEffect(() => onPublished((post) => {
+    if (post.type === "story") return loadStories();
+    setItems((prev) => [post, ...prev.filter((x) => x.id !== post.id)]);
+  }), []);
+
   useLive("sync", (d) => {
     if (d.reason === "post_created") {
       loadStories();
@@ -55,6 +89,7 @@ export default function Home() {
     <div className="home">
       <div className="feed">
         <StoryTray groups={stories} onReload={loadStories} />
+        <UploadCards />
         {fresh && (
           <div style={{ position: "sticky", top: 70, zIndex: 5, display: "flex", justifyContent: "center" }}>
             <button className="btn primary sm" style={{ borderRadius: 20, boxShadow: "var(--shadow)" }} onClick={() => { setFresh(false); window.scrollTo({ top: 0, behavior: "smooth" }); load(0); }}>

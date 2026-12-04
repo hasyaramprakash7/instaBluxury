@@ -5,6 +5,7 @@ import { timeAgo, compact, RichText } from "../lib/format";
 import { Avatar, Name, FollowButton } from "./ui";
 import { MediaCarousel } from "./Media";
 import * as I from "./Icons";
+import { ProductStrip, soundLabel } from "./Sound";
 
 export function Caption({ post, clamp = true }) {
   const { go } = useApp();
@@ -62,8 +63,8 @@ export function PostHeader({ post, onMenu, compactMode }) {
             <span className="sponsored-tag">Sponsored</span>
           ) : post.suggested ? (
             "Suggested for you"
-          ) : post.music ? (
-            <span className="row" style={{ gap: 4 }}><I.Music size={11} /> {post.music}</span>
+          ) : post.sound || post.music ? (
+            <a className="row" style={{ gap: 4, cursor: post.sound ? "pointer" : "default" }} onClick={() => post.sound && go(`/audio/${post.sound.id}`)}><I.Music size={11} /> <span className="ellipsis" style={{ maxWidth: 220 }}>{soundLabel(post)}</span></a>
           ) : post.location ? (
             <a onClick={() => go(`/explore/locations/${encodeURIComponent(post.location)}`)}>{post.location}</a>
           ) : null}
@@ -134,9 +135,10 @@ export function QuickComment({ post }) {
 
 export default function PostCard({ post: initial }) {
   const [post] = usePost(initial);
-  const { open, go } = useApp();
+  const { open, go, openViewer } = useApp();
   const { like } = usePostActions();
   if (!post || post.removed) return null;
+  const openFull = () => openViewer({ items: [post], index: 0, more: true, title: post.type === "reel" ? "Reels" : "Videos" });
   const openDetail = () => open("post", { post });
   const view = (ms) => api(`/posts/${post.id}/view`, { method: "POST", body: { watch_ms: ms } }).catch(() => {});
   const clickCta = async () => {
@@ -149,7 +151,8 @@ export default function PostCard({ post: initial }) {
   return (
     <article className="post">
       <PostHeader post={post} />
-      <MediaCarousel post={post} onDoubleTap={() => like(post, true)} onWatch={view} />
+      <MediaCarousel post={post} onDoubleTap={() => like(post, true)} onOpen={openFull} onWatch={view} />
+      <ProductStrip post={post} />
       {post.sponsored && (
         <div className="cta-bar" onClick={clickCta}>
           {post.sponsored.cta_label || "Learn more"} <I.ChevronR size={18} />

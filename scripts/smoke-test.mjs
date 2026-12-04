@@ -117,6 +117,22 @@ await step("edit caption + archive", async () => { const p = await call(a, "PATC
 await step("block hides profile", async () => { await call(a, "POST", `/users/${carol.user.id}/block`); try { await call(c, "GET", `/users/${alice.user.id}`); throw new Error("visible"); } catch (e) { assert(/404/.test(e.message), e.message); } });
 await step("delete story", () => call(a, "DELETE", `/posts/${story.id}`));
 
+// Audio library + products
+const audioUp = await step("upload extracted audio", async () => {
+  const fd = new FormData();
+  fd.append("file", new Blob([Buffer.alloc(4096, 1)], { type: "audio/webm" }), "a.weba");
+  return call(a, "POST", "/upload", undefined, fd);
+});
+const vReelUp = await step("upload reel for audio", () => upload(a));
+const aReel = await step("reel registers original audio", () => call(a, "POST", "/posts", { type: "reel", media: [{ key: vReelUp.key, media_type: "image" }], caption: "Beat #music", music: `Smk beat ${tag}`, original_audio: { key: audioUp.key, duration: 12 } }).then((p) => { assert(p.sound && p.sound.source_post_id === p.id, "no sound"); return p; }));
+const bUp = await step("upload bob media", () => upload(b));
+const bPost = await step("bob reuses audio + tags products", () => call(b, "POST", "/posts", { type: "reel", media: [{ key: bUp.key, media_type: "image" }], sound_id: aReel.sound.id, products: [{ name: "Gold watch", price: "24999", currency: "INR", url: "shop.example.com/watch" }, { name: "" }] }).then((p) => { assert(p.sound?.id === aReel.sound.id, "sound"); assert(p.products.length === 1 && p.products[0].url === "https://shop.example.com/watch" && p.products[0].price === 24999, JSON.stringify(p.products)); return p; }));
+await step("audio page lists both reels", () => call(c, "GET", `/sounds/${aReel.sound.id}`).then((r) => assert(r.sound.post_count === 2 && r.sound.use_count === 2 && r.items.length >= 1, JSON.stringify(r.sound))));
+await step("save audio + saved list", async () => { const r = await call(b, "POST", `/sounds/${aReel.sound.id}/save`); assert(r.saved, "save"); const l = await call(b, "GET", "/sounds/saved"); assert(l.sounds.some((x) => x.id === aReel.sound.id), "saved list"); });
+await step("search finds audio", () => call(null, "GET", `/search?q=${encodeURIComponent("smk beat " + tag)}`).then((r) => assert(r.sounds.some((x) => x.id === aReel.sound.id), "search sounds")));
+await step("hashtag search", () => call(null, "GET", "/search?q=%23music").then((r) => assert(r.tags.some((t) => t.tag === "music"), "tags")));
+await step("reels start at a video post", () => call(b, "GET", `/reels?start=${bPost.id}`).then((r) => assert(r.items[0]?.id === bPost.id, "start")));
+
 // cleanup
 for (const t of [a, b, c]) await call(t, "DELETE", "/account").catch(() => {});
 console.log(`\n${pass} passed, ${fail} failed`);

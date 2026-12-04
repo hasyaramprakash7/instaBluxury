@@ -43,6 +43,7 @@ export function AppProvider({ children }) {
   const [theme, setTheme] = useState(() => localStorage.getItem("bl_theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
   const [toastMsg, setToastMsg] = useState(null);
   const [modal, setModal] = useState(null); // { type, ...props }
+  const [viewer, setViewer] = useState(null); // full-screen reel-style viewer layer { items, index, title, more }
   const [installEvt, setInstallEvt] = useState(null);
   const pendingRef = useRef(null);
   const toastTimer = useRef();
@@ -61,9 +62,10 @@ export function AppProvider({ children }) {
 
   const go = useCallback((to, { replace = false } = {}) => {
     if (to === readPath()) return;
-    window.history[replace ? "replaceState" : "pushState"]({}, "", to);
+    window.history[replace || window.history.state?.v ? "replaceState" : "pushState"]({}, "", to);
     setPath(readPath());
     setModal(null);
+    setViewer(null);
     window.scrollTo(0, 0);
   }, []);
   const back = useCallback(() => (window.history.length > 1 ? window.history.back() : go("/")), [go]);
@@ -72,6 +74,7 @@ export function AppProvider({ children }) {
     const h = () => {
       setPath(readPath());
       setModal(null);
+      setViewer(window.history.state?.v ? (v) => v : null);
     };
     window.addEventListener("popstate", h);
     return () => window.removeEventListener("popstate", h);
@@ -183,13 +186,22 @@ export function AppProvider({ children }) {
 
   const open = useCallback((type, props = {}) => setModal({ type, ...props }), []);
   const close = useCallback(() => setModal(null), []);
+  // The viewer gets its own history entry so the phone's back button closes it
+  const openViewer = useCallback((props) => {
+    if (!window.history.state?.v) window.history.pushState({ v: 1 }, "", window.location.href);
+    setViewer(props);
+  }, []);
+  const closeViewer = useCallback(() => {
+    if (window.history.state?.v) window.history.back();
+    else setViewer(null);
+  }, []);
 
   const value = useMemo(
     () => ({
-      me, setMe, refreshMe, booted, path, go, back, theme, setTheme, toast, toastMsg, modal, open, close,
+      me, setMe, refreshMe, booted, path, go, back, theme, setTheme, toast, toastMsg, modal, open, close, viewer, openViewer, closeViewer,
       login, logout, requireAuth, install, canInstall: !!installEvt, isStandalone,
     }),
-    [me, refreshMe, booted, path, go, back, theme, toast, toastMsg, modal, open, close, login, logout, requireAuth, install, installEvt, isStandalone]
+    [me, refreshMe, booted, path, go, back, theme, toast, toastMsg, modal, open, close, viewer, openViewer, closeViewer, login, logout, requireAuth, install, installEvt, isStandalone]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

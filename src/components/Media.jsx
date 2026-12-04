@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import * as I from "./Icons";
+import { useSoundTrack, usesExternalSound } from "./Sound";
 
 // Global mute preference shared by all videos (like the app's sound toggle)
 let globalMuted = true;
@@ -49,7 +50,7 @@ export function useVideoSource(ref, src, hls) {
 }
 
 // Plays only while ≥60% visible; reports watch time for the ranking signal.
-export function AutoVideo({ src, hls, poster, className, loop = true, onWatch, active = true, onClick, fit, controlsRef, onTime }) {
+export function AutoVideo({ src, hls, poster, className, loop = true, onWatch, active = true, onClick, fit, controlsRef, onTime, forceMute = false }) {
   const ref = useRef(null);
   const [muted] = useMuted();
   const watch = useRef({ start: 0, total: 0 });
@@ -88,14 +89,14 @@ export function AutoVideo({ src, hls, poster, className, loop = true, onWatch, a
     };
   }, [src, active]);
   useEffect(() => {
-    if (ref.current) ref.current.muted = muted;
-  }, [muted]);
+    if (ref.current) ref.current.muted = muted || forceMute;
+  }, [muted, forceMute]);
   return (
     <video
       ref={ref}
       className={className}
       poster={poster || undefined}
-      muted={muted}
+      muted={muted || forceMute}
       loop={loop}
       playsInline
       preload="metadata"
@@ -106,13 +107,23 @@ export function AutoVideo({ src, hls, poster, className, loop = true, onWatch, a
   );
 }
 
-export function MediaCarousel({ post, onDoubleTap, contain, onWatch, aspect }) {
+export function MediaCarousel({ post, onDoubleTap, onOpen, contain, onWatch, aspect }) {
   const [idx, setIdx] = useState(0);
   const [burst, setBurst] = useState(0);
   const [muted, setMuted] = useMuted();
   const [showTags, setShowTags] = useState(false);
   const lastTap = useRef(0);
   const touch = useRef(null);
+  const box = useRef(null);
+  const [visible, setVisible] = useState(false);
+  const external = usesExternalSound(post);
+  useEffect(() => {
+    if (!external || !box.current) return;
+    const io = new IntersectionObserver(([e]) => setVisible(e.intersectionRatio >= 0.6), { threshold: [0, 0.6, 1] });
+    io.observe(box.current);
+    return () => io.disconnect();
+  }, [external]);
+  useSoundTrack(post, external && visible, muted);
   const media = post.media || [];
   const n = media.length;
   const first = media[0] || {};
@@ -124,7 +135,11 @@ export function MediaCarousel({ post, onDoubleTap, contain, onWatch, aspect }) {
       setBurst((b) => b + 1);
       onDoubleTap && onDoubleTap();
       lastTap.current = 0;
-    } else lastTap.current = t;
+    } else {
+      lastTap.current = t;
+      // Single tap on a video opens it full screen like a reel
+      if (onOpen && media[idx]?.type === "video") setTimeout(() => lastTap.current === t && onOpen(), 300);
+    }
   };
   const onTouchStart = (e) => (touch.current = e.touches[0].clientX);
   const onTouchEnd = (e) => {
@@ -137,12 +152,12 @@ export function MediaCarousel({ post, onDoubleTap, contain, onWatch, aspect }) {
   const cur = media[idx] || {};
 
   return (
-    <div className={"media-box" + (contain ? " contain" : "")} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <div ref={box} className={"media-box" + (contain ? " contain" : "")} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       <div className="media-track" style={{ transform: `translateX(-${idx * 100}%)` }} onClick={tap}>
         {media.map((m, i) => (
           <div className="media-slide" key={i} style={contain ? undefined : { aspectRatio: String(ratio) }}>
             {m.type === "video" ? (
-              <AutoVideo src={m.url} hls={m.hls_url} poster={m.thumb_url} active={i === idx} onWatch={i === 0 ? onWatch : undefined} />
+              <AutoVideo src={m.url} hls={m.hls_url} poster={m.thumb_url} active={i === idx} onWatch={i === 0 ? onWatch : undefined} forceMute={external} />
             ) : (
               <img src={m.url} alt={post.alt_text || `Photo by ${post.user?.username}`} loading="lazy" draggable="false" />
             )}
@@ -170,7 +185,7 @@ export function MediaCarousel({ post, onDoubleTap, contain, onWatch, aspect }) {
           {media.map((_, i) => <i key={i} className={i === idx ? "on" : ""} />)}
         </div>
       )}
-      {cur.type === "video" && (
+      {(cur.type === "video" || external) && (
         <button className="mute-pill" onClick={(e) => { e.stopPropagation(); setMuted(!muted); }} aria-label={muted ? "Unmute" : "Mute"}>
           {muted ? <I.VolumeOff size={14} /> : <I.VolumeOn size={14} />}
         </button>

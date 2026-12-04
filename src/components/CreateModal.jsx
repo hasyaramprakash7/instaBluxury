@@ -1,13 +1,17 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useApp } from "../lib/store";
-import { api, uploadFile } from "../lib/api";
-import { FILTERS, RATIOS, filterCss, processImage, compressVideo, videoThumbnail, videoMeta, canCompressVideo, fmtBytes } from "../lib/media";
+import { api } from "../lib/api";
+import { FILTERS, RATIOS, filterCss, canCompressVideo } from "../lib/media";
+import { startUpload } from "../lib/uploads";
 import { Avatar, Modal, Spinner, Switch } from "./ui";
+import { SoundPicker } from "./Sound";
 import * as I from "./Icons";
+
+const CURRENCIES = ["INR", "USD", "EUR", "GBP", "AED"];
 
 const COLORS = ["#ffffff", "#000000", "#ff3040", "#ffcc00", "#22c55e", "#0a84ff", "#a855f7", "#f97316"];
 
-export default function CreateModal({ kind: initialKind = "post", sharePost, onClose, onCreated }) {
+export default function CreateModal({ kind: initialKind = "post", sharePost, sound: initialSound = null, onClose }) {
   const { me, toast, go } = useApp();
   const [kind, setKind] = useState(initialKind);
   const [items, setItems] = useState([]); // {file, url, type, filter}
@@ -28,14 +32,41 @@ export default function CreateModal({ kind: initialKind = "post", sharePost, onC
   const [optimize, setOptimize] = useState(true);
   const [overlay, setOverlay] = useState({ text: "", color: "#ffffff", bg: "", y: 0.5 });
   const [link, setLink] = useState("");
-  const [progress, setProgress] = useState({ label: "", pct: 0 });
   const [err, setErr] = useState("");
   const [over, setOver] = useState(false);
+  const [sound, setSound] = useState(initialSound);
+  const [picker, setPicker] = useState(false);
+  const [products, setProducts] = useState([]);
+  const [collabUser, setCollabUser] = useState(null);
+  const [collabOpen, setCollabOpen] = useState(false);
+  const [following, setFollowing] = useState(null);
+  const [collabRes, setCollabRes] = useState([]);
   const fileRef = useRef();
-  const abort = useRef(new AbortController());
+  const shared = useRef(false);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
-  useEffect(() => () => items.forEach((i) => URL.revokeObjectURL(i.url)), []);
-  useEffect(() => () => abort.current.abort(), []);
+  // Object URLs are still needed by the background uploader after a share, so only free them on discard
+  useEffect(() => () => { if (!shared.current) itemsRef.current.forEach((i) => URL.revokeObjectURL(i.url)); }, []);
+
+  // Collaborator suggestions: people you follow first, then search results
+  useEffect(() => {
+    if (!collabOpen || following) return;
+    api(`/users/${me.id}/following`).then((r) => setFollowing(r.users || [])).catch(() => setFollowing([]));
+  }, [collabOpen]);
+  useEffect(() => {
+    const q = collab.trim().replace(/^@/, "").toLowerCase();
+    const base = (following || []).filter((u) => !q || u.username.includes(q) || (u.full_name || "").toLowerCase().includes(q));
+    if (!q) return setCollabRes(base.slice(0, 8));
+    const t = setTimeout(async () => {
+      const r = await api(`/search?q=${encodeURIComponent(q)}`).catch(() => ({ users: [] }));
+      const extra = r.users.filter((u) => u.id !== me.id && !base.some((b) => b.id === u.id));
+      setCollabRes([...base, ...extra].slice(0, 8));
+    }, 200);
+    setCollabRes(base.slice(0, 8));
+    return () => clearTimeout(t);
+  }, [collab, following]);
+  const setProduct = (i, patch) => setProducts(products.map((p, j) => (j === i ? { ...p, ...patch } : p)));
 
   // "Add to story" from the share sheet: use the post's first image as the story background
   useEffect(() => {
@@ -72,86 +103,51 @@ export default function CreateModal({ kind: initialKind = "post", sharePost, onC
     setTagRes(r.users.filter((u) => u.id !== me.id && !tags.some((t) => t.id === u.id)).slice(0, 6));
   };
 
-  const share = async () => {
-    setStep("sharing");
-    setErr("");
-    try {
-      const media = [];
-      for (let i = 0; i < items.length; i++) {
-        const it = items[i];
-        const tag = items.length > 1 ? ` ${i + 1}/${items.length}` : "";
-        if (it.type === "image") {
-          setProgress({ label: `Optimizing photo${tag}…`, pct: 0.05 });
-          const out = await processImage(it.file, {
-            ratio: RATIOS[ratio] || null,
-            filter: it.filter,
-            maxDim: kind === "story" ? 1920 : 1440,
-            overlay: kind === "story" && overlay.text ? overlay : null,
-          });
-          setProgress({ label: `Uploading photo${tag} (${fmtBytes(out.blob.size)})…`, pct: 0.1 });
-          const up = await uploadFile(out.blob, (p) => setProgress((s) => ({ ...s, pct: 0.1 + p * 0.85 })));
-          media.push({ key: up.key, media_type: "image", width: out.width, height: out.height });
-        } else {
-          let out = { blob: it.file };
-          const meta = await videoMeta(it.file);
-          URL.revokeObjectURL(meta.el.src);
-          if (kind === "story" && meta.duration > 60) throw new Error("Story videos can be up to 60 seconds");
-          if (optimize && canCompressVideo()) {
-            setProgress({ label: `Compressing video${tag} on your device…`, pct: 0 });
-            out = await compressVideo(it.file, {
-              maxDim: 1080,
-              bitrate: kind === "post" ? 3_000_000 : 2_600_000,
-              maxDuration: kind === "reel" ? 180 : 600,
-              filter: it.filter,
-              signal: abort.current.signal,
-              onProgress: (p) => setProgress((s) => ({ ...s, pct: p * 0.5 })),
-            });
-          }
-          setProgress({ label: `Creating cover${tag}…`, pct: 0.5 });
-          const poster = await videoThumbnail(it.file).catch(() => null);
-          const thumb = poster ? await uploadFile(poster) : null;
-          setProgress({ label: `Uploading video${tag} (${fmtBytes(out.blob.size)}${out.blob !== it.file ? `, was ${fmtBytes(it.file.size)}` : ""})…`, pct: 0.52 });
-          const up = await uploadFile(out.blob, (p) => setProgress((s) => ({ ...s, pct: 0.52 + p * 0.45 })));
-          media.push({ key: up.key, media_type: "video", thumb_key: thumb?.key, width: out.width || meta.width, height: out.height || meta.height, duration: out.duration || meta.duration });
-        }
-      }
-      setProgress({ label: "Publishing…", pct: 0.98 });
-      const post = await api("/posts", {
-        method: "POST",
-        body: {
-          type: kind,
-          media,
-          caption,
-          location,
-          music,
-          alt_text: alt,
-          tag_user_ids: tags.map((t) => t.id),
-          collab_username: collab,
-          hide_likes: hideLikes,
-          comments_off: commentsOff,
-          close_friends: closeFriends,
-          story_meta:
-            kind === "story"
-              ? { ...(items[0]?.type === "video" && overlay.text ? overlay : {}), link: link ? (/^https?:/.test(link) ? link : "https://" + link) : undefined, shared_post: sharePost?.id }
-              : undefined,
-        },
-      });
-      setStep("done");
-      onCreated && onCreated(post);
-      setTimeout(() => {
-        onClose();
-        toast(kind === "story" ? "Added to your story" : kind === "reel" ? "Your reel has been shared" : "Your post has been shared");
-        if (kind === "reel") go(`/reel/${post.id}`);
-      }, 900);
-    } catch (e) {
-      setErr(e.message || "Something went wrong");
-      setStep("details");
-    }
+  // Hand the job to the background uploader, then go Home where progress shows at the top of the feed
+  const share = () => {
+    if (!items.length) return;
+    let collabName = collabUser?.username || collab.trim().replace(/^@/, "");
+    startUpload({
+      kind,
+      items,
+      ratio,
+      overlay,
+      optimize,
+      sound,
+      body: {
+        caption,
+        location,
+        music,
+        sound_start: 0,
+        alt_text: alt,
+        tag_user_ids: tags.map((t) => t.id),
+        collab_username: collabName || undefined,
+        hide_likes: hideLikes,
+        comments_off: commentsOff,
+        close_friends: closeFriends,
+        products: products.filter((p) => p.name.trim()),
+        story_meta:
+          kind === "story"
+            ? { ...(items[0]?.type === "video" && overlay.text ? overlay : {}), link: link ? (/^https?:/.test(link) ? link : "https://" + link) : undefined, shared_post: sharePost?.id }
+            : undefined,
+      },
+    });
+    shared.current = true;
+    onClose();
+    go("/");
+    toast(kind === "story" ? "Adding to your story…" : "Uploading — keep scrolling, we'll let you know");
   };
 
   const item = items[cur];
+  const AudioRow = () => (
+    <button className="audio-row" onClick={() => setPicker(true)}>
+      <I.Music size={18} />
+      <span className="grow ellipsis" style={{ textAlign: "left" }}>{sound ? `${sound.title} · ${sound.user?.username || ""}` : "Add audio"}</span>
+      {sound ? <span className="muted small">Change</span> : <I.ChevronR size={16} />}
+    </button>
+  );
   const previewStyle = { filter: item ? filterCss(item.filter) : undefined, aspectRatio: RATIOS[ratio] ? String(RATIOS[ratio]) : undefined, objectFit: RATIOS[ratio] ? "cover" : "contain", maxHeight: "100%", maxWidth: "100%" };
-  const title = { select: `Create new ${kind}`, edit: "Edit", details: kind === "story" ? "Story options" : `New ${kind}`, sharing: "Sharing", done: kind === "story" ? "Story shared" : `${kind === "reel" ? "Reel" : "Post"} shared` }[step];
+  const title = { select: `Create new ${kind}`, edit: "Edit", details: kind === "story" ? "Story options" : `New ${kind}` }[step];
 
   const leftBtn =
     step === "edit" ? (
@@ -164,18 +160,15 @@ export default function CreateModal({ kind: initialKind = "post", sharePost, onC
       <button className="btn ghost" onClick={() => setStep("details")}>Next</button>
     ) : step === "details" ? (
       <button className="btn ghost" onClick={share}>Share</button>
-    ) : step === "sharing" ? (
-      <span />
     ) : null;
 
   const close = () => {
-    if (step === "sharing" && !confirm("Discard? Your upload will stop.")) return;
     if ((step === "edit" || step === "details") && !confirm("Discard post? If you leave, your edits won't be saved.")) return;
     onClose();
   };
 
   return (
-    <Modal title={title} onClose={close} left={leftBtn} right={rightBtn || undefined} className={"create" + (step === "select" || step === "sharing" || step === "done" ? " small" : "")} sheet={false}>
+    <Modal title={title} onClose={close} left={leftBtn} right={rightBtn || undefined} className={"create" + (step === "select" ? " small" : "")} sheet={false}>
       {step === "select" && (
         <>
           <div className="seg" style={{ margin: "12px auto 0" }}>
@@ -311,12 +304,45 @@ export default function CreateModal({ kind: initialKind = "post", sharePost, onC
                     )}
                     <div className="adv-row" style={{ borderTop: "1px solid var(--sep)" }}>
                       <I.Users size={18} />
-                      <input className="grow" style={{ border: 0, outline: 0, background: "none", padding: 4 }} placeholder="Invite collaborator (username)" value={collab} onChange={(e) => setCollab(e.target.value)} />
+                      {collabUser ? (
+                        <span className="chip on" onClick={() => { setCollabUser(null); setCollab(""); }}>@{collabUser.username} ✕</span>
+                      ) : (
+                        <input className="grow" style={{ border: 0, outline: 0, background: "none", padding: 4 }} placeholder="Invite collaborator" value={collab}
+                          onFocus={() => setCollabOpen(true)} onBlur={() => setTimeout(() => setCollabOpen(false), 200)} onChange={(e) => setCollab(e.target.value)} />
+                      )}
                     </div>
-                    <div className="adv-row" style={{ borderTop: "1px solid var(--sep)" }}>
-                      <I.Music size={18} />
-                      <input className="grow" style={{ border: 0, outline: 0, background: "none", padding: 4 }} placeholder="Add music / audio name" value={music} onChange={(e) => setMusic(e.target.value)} />
-                    </div>
+                    {collabOpen && !collabUser && (
+                      <div className="suggest">
+                        <div className="muted small" style={{ padding: "4px 2px" }}>{collab.trim() ? "Suggestions" : "People you follow"}</div>
+                        {!following ? <Spinner /> : !collabRes.length ? <div className="muted small" style={{ padding: 6 }}>No matches</div> : collabRes.map((u) => (
+                          <div key={u.id} className="user-row" style={{ cursor: "pointer", padding: "5px 0" }} onMouseDown={(e) => e.preventDefault()} onClick={() => { setCollabUser(u); setCollab(u.username); setCollabOpen(false); }}>
+                            <Avatar user={u} size={32} /> <div><div className="bold">{u.username}</div><div className="muted small">{u.full_name}</div></div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <AudioRow />
+                    {!sound && items.some((i) => i.type === "video") && (
+                      <div className="adv-row" style={{ borderTop: "1px solid var(--sep)" }}>
+                        <I.AudioWave size={18} />
+                        <input className="grow" style={{ border: 0, outline: 0, background: "none", padding: 4 }} placeholder="Name your original audio (optional)" value={music} onChange={(e) => setMusic(e.target.value)} maxLength={100} />
+                      </div>
+                    )}
+                    <div className="sect-hd"><I.Bag size={18} /> <b>Products</b><span className="muted small">Tag what you're selling</span></div>
+                    {products.map((pr, i) => (
+                      <div key={i} className="product-edit">
+                        <input className="input" placeholder="Product name" value={pr.name} onChange={(e) => setProduct(i, { name: e.target.value })} maxLength={80} />
+                        <div className="row" style={{ gap: 6 }}>
+                          <select className="input" style={{ width: 86 }} value={pr.currency} onChange={(e) => setProduct(i, { currency: e.target.value })}>
+                            {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
+                          </select>
+                          <input className="input" inputMode="decimal" placeholder="Price" value={pr.price} onChange={(e) => setProduct(i, { price: e.target.value.replace(/[^0-9.]/g, "") })} />
+                        </div>
+                        <input className="input" type="url" inputMode="url" placeholder="Link (https://your-store.com/item)" value={pr.url} onChange={(e) => setProduct(i, { url: e.target.value.trim() })} />
+                        <button className="btn ghost sm" style={{ color: "var(--danger)" }} onClick={() => setProducts(products.filter((_, j) => j !== i))}>Remove product</button>
+                      </div>
+                    ))}
+                    {products.length < 5 && <button className="btn block" style={{ marginBottom: 8 }} onClick={() => setProducts([...products, { name: "", price: "", currency: "INR", url: "" }])}><I.PlusThin size={16} /> Add product</button>}
                     <details style={{ borderTop: "1px solid var(--sep)", padding: "10px 0" }}>
                       <summary className="bold" style={{ cursor: "pointer" }}>Accessibility</summary>
                       <input className="input" style={{ marginTop: 8 }} placeholder="Write alt text" value={alt} onChange={(e) => setAlt(e.target.value)} />
@@ -333,6 +359,7 @@ export default function CreateModal({ kind: initialKind = "post", sharePost, onC
                       <div><div className="bold">Close friends only</div><div className="hint">Shown with a green ring to people on your list.</div></div>
                       <Switch on={closeFriends} onChange={setCloseFriends} />
                     </div>
+                    <AudioRow />
                     <label className="label">Link sticker (optional)</label>
                     <input className="input" placeholder="https://your-store.com" value={link} onChange={(e) => setLink(e.target.value)} />
                     <p className="hint">Stories disappear from the tray after 24 hours but stay in your archive and can be added to highlights.</p>
@@ -345,25 +372,8 @@ export default function CreateModal({ kind: initialKind = "post", sharePost, onC
         </div>
       )}
 
-      {(step === "sharing" || step === "done") && (
-        <div className="drop">
-          {step === "done" ? (
-            <>
-              <div className="ring" style={{ width: 96, height: 96 }}><div className="av" style={{ width: 88, height: 88, background: "var(--elev)" }}><I.Check size={44} /></div></div>
-              <div style={{ fontSize: 20 }}>{title}</div>
-            </>
-          ) : (
-            <>
-              <div className="ring" style={{ width: 96, height: 96, animation: "spin 1.4s linear infinite" }}><div className="av" style={{ width: 88, height: 88, background: "var(--elev)" }} /></div>
-              <div style={{ width: "80%" }}>
-                <div style={{ marginBottom: 10 }}>{progress.label}</div>
-                <div className="progress"><i style={{ width: `${Math.round(progress.pct * 100)}%` }} /></div>
-              </div>
-              {err && <div className="err">{err}</div>}
-            </>
-          )}
-        </div>
-      )}
+      {picker && <SoundPicker value={sound} onPick={(x) => { setSound(x); setPicker(false); }} onClose={() => setPicker(false)} />}
+      {sound && (step === "edit" || step === "details") && <audio src={sound.audio_url} autoPlay loop />}
     </Modal>
   );
 }

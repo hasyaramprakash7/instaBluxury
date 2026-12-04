@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "local": "npm run build && npx wrangler pages dev dist --port 8788",
-    "db:migrate": "npx wrangler d1 execute rk-gram-db --remote --file=migrations/0002_bluxury_v2.sql && npx wrangler d1 execute rk-gram-db --remote --file=migrations/0003_bluxury_tables.sql",
+    "db:migrate": "npx wrangler d1 execute rk-gram-db --remote --file=migrations/0002_bluxury_v2.sql && npx wrangler d1 execute rk-gram-db --remote --file=migrations/0003_bluxury_tables.sql && npx wrangler d1 execute rk-gram-db --remote --file=migrations/0004_stream.sql && npx wrangler d1 execute rk-gram-db --remote --file=migrations/0005_sounds_products.sql",
     "deploy": "npm run build && npx wrangler pages deploy dist --project-name=rk-gram --branch=main --commit-dirty=true"
   },
   "dependencies": {

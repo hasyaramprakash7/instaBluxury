@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { timeAgo } from "../lib/format";
 import { Avatar, Modal, Spinner, Name } from "./ui";
 import * as I from "./Icons";
+import { useSoundTrack, soundLabel } from "./Sound";
 
 export function StoryTray({ groups, onReload }) {
   const { me, open, requireAuth } = useApp();
@@ -61,6 +62,7 @@ export function StoryViewer({ groups, start = 0, onClose, onDone }) {
 
   const g = groups[gi];
   const s = g?.items[si];
+  const storyAudio = useSoundTrack(s, !!s && !paused, false);
   const isVideo = s?.media?.[0]?.type === "video";
 
   const next = () => {
@@ -170,6 +172,7 @@ export function StoryViewer({ groups, start = 0, onClose, onDone }) {
           <Name user={g.user} className="bold" onClick={() => go(`/${g.user.username}`)} />
           <span style={{ opacity: 0.75 }}>{timeAgo(s.created)}</span>
           {s.close_friends && <span className="sv-cf">Close friends</span>}
+          {s.sound && <span className="sv-audio ellipsis" onClick={(e) => { e.stopPropagation(); go(`/audio/${s.sound.id}`); }}><I.Music size={11} /> {soundLabel(s)}</span>}
           <div className="grow" />
           {isVideo && (
             <button className="icon-btn" onClick={(e) => { e.stopPropagation(); if (vref.current) vref.current.muted = !vref.current.muted; setPaused((p) => p); }}>
@@ -181,7 +184,7 @@ export function StoryViewer({ groups, start = 0, onClose, onDone }) {
           <button className="icon-btn mobile-only" onClick={(e) => { e.stopPropagation(); close(); }} aria-label="Close"><I.Close size={22} /></button>
         </div>
         {isVideo ? (
-          <video ref={vref} className="sv-media" src={s.media[0].url} poster={s.media[0].thumb_url || undefined} playsInline autoPlay muted={false} onEnded={next} />
+          <video ref={vref} className="sv-media" src={s.media[0].url} poster={s.media[0].thumb_url || undefined} playsInline autoPlay muted={storyAudio} onEnded={next} />
         ) : (
           <img className="sv-media" src={s.media[0]?.url} alt="Story" draggable="false" />
         )}

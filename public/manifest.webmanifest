@@ -1,5 +1,5 @@
 {
-  "name": "BLuxury",
+  "name": "BLuxury Social Media",
   "short_name": "BLuxury",
   "description": "Share photos, reels and stories, message friends and groups, and grow your brand on BLuxury.",
   "id": "/",
@@ -8,8 +8,8 @@
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone"],
   "orientation": "portrait",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#00573a",
+  "theme_color": "#00573a",
   "categories": ["social", "photo", "lifestyle"],
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

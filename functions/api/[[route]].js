@@ -7,12 +7,14 @@ import { register as registerUsers } from "../../server/routes/users.js";
 import { register as registerContent } from "../../server/routes/content.js";
 import { register as registerMessages } from "../../server/routes/messages.js";
 import { register as registerAds } from "../../server/routes/ads.js";
+import { register as registerSounds } from "../../server/routes/sounds.js";
 
 const router = createRouter();
 registerAds(router.add); // ads first so /api/ads/:id/click (public) wins
 registerUsers(router.add);
 registerContent(router.add);
 registerMessages(router.add);
+registerSounds(router.add);
 
 const tokenFrom = (req, url) =>
   (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim() || url.searchParams.get("token") || "";
