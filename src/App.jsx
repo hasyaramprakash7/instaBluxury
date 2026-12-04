@@ -17,6 +17,8 @@ const Reels = lazy(() => import("./pages/Reels"));
 const ReelViewer = lazy(() => import("./pages/Reels").then((m) => ({ default: m.ReelViewer })));
 const AudioPage = lazy(() => import("./components/Sound").then((m) => ({ default: m.AudioPage })));
 import { ProductsSheet } from "./components/Sound";
+import UploadDock from "./components/UploadDock";
+import CallScreen from "./components/CallScreen";
 const Direct = lazy(() => import("./pages/Direct"));
 const CreateModal = lazy(() => import("./components/CreateModal"));
 const AdsManager = lazy(() => import("./pages/Ads"));
@@ -286,6 +288,8 @@ function Shell() {
 
       <ViewerHost />
       <ModalHost />
+      <UploadDock />
+      <CallScreen />
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </div>
   );

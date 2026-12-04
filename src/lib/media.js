@@ -192,6 +192,7 @@ export async function compressVideo(file, { maxDim = 1080, bitrate = 2_800_000, 
   const audioChunks = [];
   try {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") await audioCtx.resume().catch(() => {});
     const src = audioCtx.createMediaElementSource(v);
     const dest = audioCtx.createMediaStreamDestination();
     src.connect(dest);
@@ -278,6 +279,7 @@ export async function extractAudio(file, { maxDuration = 90, signal } = {}) {
   try {
     await new Promise((r, j) => { v.onloadeddata = r; v.onerror = j; });
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === "suspended") await ctx.resume().catch(() => {});
     const src = ctx.createMediaElementSource(v);
     const dest = ctx.createMediaStreamDestination();
     src.connect(dest);

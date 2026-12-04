@@ -24,27 +24,31 @@ export async function hydrateSounds(env, me, rows) {
   }));
 }
 
-// Called from post creation. Returns the sound id to attach to the post (or null).
-export async function resolveSound(env, me, b, postId, firstMedia, caption) {
+// Called from post creation. The video's original audio is ALWAYS stored as its own sound
+// (posts.original_sound_id). The sound that plays (posts.sound_id) is the chosen library sound
+// if the creator added one, otherwise the original audio.
+export async function resolveSound(env, me, b, postId, firstMedia) {
+  let chosen = null;
   if (b.sound_id) {
     const s = await one(env, "SELECT id FROM sounds WHERE id = ?", String(b.sound_id));
     if (s) {
       await run(env, "UPDATE sounds SET use_count = use_count + 1 WHERE id = ?", s.id);
-      return s.id;
+      chosen = s.id;
     }
   }
-  // Original audio extracted on the device (or the video itself as the audio source)
+  let original = null;
   const oa = b.original_audio;
   const key = oa && typeof oa.key === "string" && oa.key.startsWith(`media/${me.id}/`) ? oa.key : null;
-  if (!key) return null;
-  const id = uid("s_");
-  const label = String(b.music || "").trim().slice(0, 100);
-  await run(
-    env,
-    "INSERT INTO sounds (id, title, user_id, audio_key, source_post_id, cover_key, duration, use_count, created) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
-    id, label || `Original audio`, me.id, key, postId, firstMedia?.thumb_key || null, Number(oa.duration) || null, now()
-  );
-  return id;
+  if (key) {
+    original = uid("s_");
+    const label = chosen ? "" : String(b.music || "").trim().slice(0, 100);
+    await run(
+      env,
+      "INSERT INTO sounds (id, title, user_id, audio_key, source_post_id, cover_key, duration, use_count, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      original, label || "Original audio", me.id, key, postId, firstMedia?.thumb_key || null, Number(oa.duration) || null, chosen ? 0 : 1, now()
+    );
+  }
+  return { soundId: chosen || original, originalId: original };
 }
 
 export function register(add) {

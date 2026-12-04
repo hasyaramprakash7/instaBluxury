@@ -21,3 +21,9 @@ index_name = "bluxury-content-embeddings"
 
 [ai]
 binding = "AI"
+
+# Call signaling hub lives in the separate "bluxury-signal" Worker (workers/signal)
+[[durable_objects.bindings]]
+name = "CALLS"
+class_name = "CallHub"
+script_name = "bluxury-signal"

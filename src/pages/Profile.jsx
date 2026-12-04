@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import { compact } from "../lib/format";
 import { Avatar, FollowButton, Spinner, PostTile, Name, Modal, Empty } from "../components/ui";
 import * as I from "../components/Icons";
+import { startCall } from "../lib/calls";
 
 function Highlights({ user, isMe }) {
   const { open } = useApp();
@@ -157,6 +158,8 @@ export default function Profile({ username, tab = "posts" }) {
               <>
                 <FollowButton user={u} small onChange={() => load()} />
                 <button className="btn sm" onClick={message}>Message</button>
+                <button className="icon-btn" onClick={() => requireAuth(() => startCall(u, "audio"))} aria-label="Audio call"><I.Phone /></button>
+                <button className="icon-btn" onClick={() => requireAuth(() => startCall(u, "video"))} aria-label="Video call"><I.VideoCall /></button>
                 <button className="icon-btn" onClick={() => requireAuth(() => open("profileMenu", { user: u }))} aria-label="Options"><I.More /></button>
               </>
             )}

@@ -84,7 +84,8 @@ async function run(id, job) {
         URL.revokeObjectURL(meta.el.src);
         if (kind === "story" && meta.duration > 60) throw new Error("Story videos can be up to 60 seconds");
         // The first video's own soundtrack becomes this post's "original audio" unless a library sound was chosen
-        const wantAudio = !sound && !originalAudio;
+        // The video's own soundtrack is always stored separately (even when a library sound replaces it)
+        const wantAudio = !originalAudio;
         let out = { blob: it.file };
         const styled = (it.effect && it.effect !== "none") || (it.face && it.face !== "none") || it.filter !== "normal";
         if ((optimize || styled) && canCompressVideo()) {
@@ -124,7 +125,7 @@ async function run(id, job) {
     set("Publishing", 0.97);
     const post = await api("/posts", {
       method: "POST",
-      body: { ...job.body, type: kind, media, sound_id: sound?.id || undefined, original_audio: sound ? undefined : originalAudio || undefined },
+      body: { ...job.body, type: kind, media, sound_id: sound?.id || undefined, original_audio: originalAudio || undefined },
     });
     update(id, { status: "done", pct: 1, label: kind === "story" ? "Added to your story" : "Uploaded", post });
     bus.dispatchEvent(new CustomEvent("published", { detail: post }));

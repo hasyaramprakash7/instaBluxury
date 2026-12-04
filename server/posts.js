@@ -71,6 +71,7 @@ export async function hydratePosts(env, me, rows, opts = {}) {
       music: p.music || "",
       sound: (p.sound_id && soundMap[p.sound_id]) || null,
       sound_start: p.sound_start || 0,
+      original_sound_id: p.original_sound_id || null,
       products: p.products ? safeJson(p.products) || [] : [],
       hashtags: String(p.hashtags || "").split(" ").filter(Boolean),
       created: p.created,

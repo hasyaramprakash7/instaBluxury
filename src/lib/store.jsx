@@ -103,6 +103,15 @@ export function AppProvider({ children }) {
     refreshMe().finally(() => setBooted(true));
   }, [refreshMe]);
 
+  // Call signaling socket lives as long as someone is signed in
+  const meId = me?.id;
+  useEffect(() => {
+    if (!meId) return;
+    let off = false;
+    import("./calls").then((m) => { if (!off) m.connectCalls(); });
+    return () => { off = true; import("./calls").then((m) => m.disconnectCalls()); };
+  }, [meId]);
+
   // PWA install prompt
   useEffect(() => {
     const h = (e) => {

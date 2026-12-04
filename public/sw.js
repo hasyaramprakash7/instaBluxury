@@ -1,6 +1,6 @@
 // BLuxury service worker: app-shell caching for instant loads + offline fallback.
 // API calls always go to the network; immutable media is cached on first view.
-const VERSION = "bl-v2";
+const VERSION = "bl-v3";
 const SHELL = ["/", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -32,7 +32,13 @@ self.addEventListener("fetch", (e) => {
   if (url.pathname.startsWith("/api/")) return;
   // Hashed build assets: cache-first
   if (url.pathname.startsWith("/assets/")) {
-    e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); return res; })));
+    // Only real JS/CSS/etc. is cached: an HTML fallback (asset missing mid-deploy) must never be stored as a script.
+    const good = (res) => res && res.ok && !(res.headers.get("content-type") || "").includes("text/html");
+    e.respondWith(
+      caches.match(req).then((hit) =>
+        good(hit) ? hit : fetch(req).then((res) => { if (good(res)) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); } return res; })
+      )
+    );
     return;
   }
   // Navigations: network-first, fall back to cached shell

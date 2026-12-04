@@ -8,6 +8,7 @@ import { register as registerContent } from "../../server/routes/content.js";
 import { register as registerMessages } from "../../server/routes/messages.js";
 import { register as registerAds } from "../../server/routes/ads.js";
 import { register as registerSounds } from "../../server/routes/sounds.js";
+import { register as registerCalls } from "../../server/routes/calls.js";
 
 const router = createRouter();
 registerAds(router.add); // ads first so /api/ads/:id/click (public) wins
@@ -15,6 +16,7 @@ registerUsers(router.add);
 registerContent(router.add);
 registerMessages(router.add);
 registerSounds(router.add);
+registerCalls(router.add);
 
 const tokenFrom = (req, url) =>
   (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim() || url.searchParams.get("token") || "";
@@ -118,6 +120,19 @@ export async function onRequest(context) {
     const token = tokenFrom(req, url);
     const me = await currentUser(env, token);
     if (req.method === "GET" && path === "/api/events") return await eventStream(req, env, me);
+    // Call signaling: authenticated WebSocket handed to the CallHub Durable Object
+    if (path === "/api/calls/ws") {
+      if (!me) return json({ error: "Please log in to continue" }, 401);
+      if (!env.CALLS) return json({ error: "Calls are not configured" }, 503);
+      if (req.headers.get("Upgrade") !== "websocket") return json({ error: "Expected WebSocket" }, 426);
+      const headers = new Headers(req.headers);
+      headers.delete("X-BL-User");
+      headers.set("X-BL-User", me.id);
+      const info = { id: me.id, username: me.username, full_name: me.full_name, verified: !!me.verified, avatar_url: me.avatar_key ? (/^https?:/.test(me.avatar_key) ? me.avatar_key : `/api/media/${me.avatar_key}`) : null };
+      headers.set("X-BL-Info", encodeURIComponent(JSON.stringify(info)));
+      const stub = env.CALLS.get(env.CALLS.idFromName("hub"));
+      return stub.fetch(new Request(req.url, { method: "GET", headers }));
+    }
     if (path === "/api/health") return json({ ok: true, time: now() });
 
     // Poll Stream encodes in the background on a fraction of reads (no cron needed)

@@ -147,11 +147,11 @@ export function register(add) {
     ]);
 
     // Audio: reuse a library sound, or register this video's extracted original audio
-    const soundId = await resolveSound(env, me, b, id, first, caption).catch((e) => (console.error("sound", e.message), null));
+    const { soundId, originalId } = await resolveSound(env, me, b, id, first).catch((e) => (console.error("sound", e.message), {}));
     const products = type === "story" ? [] : cleanProducts(b.products);
-    if (soundId || products.length) {
-      await run(env, "UPDATE posts SET sound_id = ?, sound_start = ?, products = ? WHERE id = ?",
-        soundId, Math.max(0, Number(b.sound_start) || 0), products.length ? JSON.stringify(products) : null, id);
+    if (soundId || originalId || products.length) {
+      await run(env, "UPDATE posts SET sound_id = ?, original_sound_id = ?, sound_start = ?, products = ? WHERE id = ?",
+        soundId || null, originalId || null, Math.max(0, Number(b.sound_start) || 0), products.length ? JSON.stringify(products) : null, id);
     }
 
     // Tagged people

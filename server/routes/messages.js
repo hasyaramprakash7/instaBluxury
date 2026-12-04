@@ -145,7 +145,7 @@ export function register(add) {
       params.id
     );
     const ids = rows.map((r) => r.id);
-    const refIds = rows.filter((r) => r.ref_id).map((r) => r.ref_id);
+    const refIds = rows.filter((r) => r.ref_id && r.kind !== "call").map((r) => r.ref_id);
     const [reactions, refs, members] = await Promise.all([
       allIn(env, "SELECT message_id, user_id, emoji FROM message_reactions WHERE message_id IN (?)", ids),
       allIn(
@@ -194,7 +194,8 @@ export function register(add) {
         created: m.created,
         media_url: mediaUrl(m.media_key),
         reply_to: m.reply_to,
-        ref: m.ref_id ? refMap[m.ref_id] || { missing: true } : null,
+        ref: m.kind === "call" ? null : m.ref_id ? refMap[m.ref_id] || { missing: true } : null,
+        call: m.kind === "call" ? m.ref_id : undefined,
         reactions: reactMap[m.id] || [],
       })),
     });

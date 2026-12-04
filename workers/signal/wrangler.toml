@@ -1,0 +1,17 @@
+name = "bluxury-signal"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+workers_dev = false
+
+[[durable_objects.bindings]]
+name = "CALLS"
+class_name = "CallHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CallHub"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rk-gram-db"
+database_id = "b85682c4-b174-4657-b77c-49841aeac967"

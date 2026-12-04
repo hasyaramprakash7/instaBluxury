@@ -5,6 +5,7 @@ import { timeAgo, dayLabel, RichText } from "../lib/format";
 import { processImage } from "../lib/media";
 import { Avatar, Modal, Spinner, Name, Switch } from "../components/ui";
 import * as I from "../components/Icons";
+import { startCall } from "../lib/calls";
 
 const REACTS = ["❤️", "😂", "😮", "😢", "😡", "👍"];
 
@@ -152,6 +153,19 @@ function Message({ m, me, conv, onReact, onUnsend, onReply, showAvatar, byId }) 
   const mine = m.sender_id === me.id;
   const sender = conv.members.find((x) => x.id === m.sender_id);
   if (m.kind === "system") return <div className="sys-msg">{m.text}</div>;
+  if (m.kind === "call") {
+    const [media, outcome] = String(m.call || m.ref_id || "").split(":");
+    const missed = outcome && outcome !== "completed";
+    const peer = mine ? conv.others?.[0] : sender;
+    return (
+      <div className={"msg-row" + (mine ? " me" : "")}>
+        <button className={"call-bubble" + (missed ? " missed" : "")} onClick={() => peer && startCall(peer, media === "video" ? "video" : "audio")} title="Call back">
+          <span className="cb-ic">{media === "video" ? <I.VideoCall size={20} /> : <I.Phone size={20} />}</span>
+          <span><b>{m.text}</b><small className="muted">{timeAgo(m.created)} · Tap to call back</small></span>
+        </button>
+      </div>
+    );
+  }
   const emojiOnly = m.kind === "text" && /^\p{Extended_Pictographic}{1,3}$/u.test(m.text.trim());
   const replied = m.reply_to ? byId[m.reply_to] : null;
   let body;
@@ -294,6 +308,12 @@ function ChatView({ id, onBack, onRead }) {
             {c.is_group ? `${c.members.length} members` : c.members.find((m) => m.id === other?.id)?.active_recently ? "Active now" : other?.username}
           </div>
         </div>
+        {!c.is_group && other && (
+          <>
+            <button className="icon-btn" onClick={() => startCall(other, "audio")} aria-label="Audio call"><I.Phone /></button>
+            <button className="icon-btn" onClick={() => startCall(other, "video")} aria-label="Video call"><I.VideoCall /></button>
+          </>
+        )}
         <button className="icon-btn" onClick={() => setDetails(true)} aria-label="Details"><I.Info /></button>
       </div>
       <div className="dm-stream" ref={stream}>
